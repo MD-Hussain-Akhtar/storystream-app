@@ -7,25 +7,40 @@ import {
   Grid3X3,
   Heart,
   LogOut,
+  MessageCircle,
   Pencil,
+  Phone,
   Play,
   Plus,
+  Shield,
   Trash2,
+  UserCheck,
+  UserPlus,
+  Video,
   X,
 } from 'lucide-react';
-import { Creator, VideoItem } from '../types';
+import { CallMode, Creator, VideoItem } from '../types';
 import { formatCompactNumber } from '../lib/format';
 import { Avatar } from './Avatar';
 
 interface ProfileViewProps {
   creator: Creator;
+  creators: Record<string, Creator>;
+  currentUserId: string;
   isOwnProfile: boolean;
+  isAdmin?: boolean;
   isFollowed: boolean;
+  followsYou?: boolean;
+  isOnline?: boolean;
   allVideos: VideoItem[];
   likedVideoIds: string[];
-  followingCountOverride?: number;
+  followedCreatorIds: string[];
+  followerCreatorIds: string[];
   onBack?: () => void;
   onToggleFollow: (creatorId: string) => void;
+  onStartChat?: (creatorId: string) => void;
+  onStartCall?: (creatorId: string, mode: CallMode) => void;
+  onOpenCreator?: (creatorId: string) => void;
   onSelectVideo: (videoId: string, list: VideoItem[], title: string) => void;
   onDeleteVideo?: (videoId: string) => void;
   onUpdateProfile?: (updates: {
@@ -35,25 +50,37 @@ interface ProfileViewProps {
     avatar?: string;
   }) => Promise<void>;
   onGoToUpload?: () => void;
+  onOpenAdmin?: () => void;
   onLogout?: () => void;
 }
 
 export function ProfileView({
   creator,
+  creators,
+  currentUserId,
   isOwnProfile,
+  isAdmin = false,
   isFollowed,
+  followsYou = false,
+  isOnline = false,
   allVideos,
   likedVideoIds,
-  followingCountOverride,
+  followedCreatorIds,
+  followerCreatorIds,
   onBack,
   onToggleFollow,
+  onStartChat,
+  onStartCall,
+  onOpenCreator,
   onSelectVideo,
   onDeleteVideo,
   onUpdateProfile,
   onGoToUpload,
+  onOpenAdmin,
   onLogout,
 }: ProfileViewProps) {
   const [activeTab, setActiveTab] = useState<'videos' | 'liked'>('videos');
+  const [connectionsModal, setConnectionsModal] = useState<'following' | 'followers' | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(creator.displayName);
   const [editHandle, setEditHandle] = useState(creator.handle);
@@ -79,6 +106,12 @@ export function ProfileView({
   }, [creator.totalLikes, creatorVideos]);
 
   const displayedVideos = activeTab === 'videos' || !isOwnProfile ? creatorVideos : likedVideos;
+
+  const modalPeople = useMemo(() => {
+    if (!connectionsModal || !isOwnProfile) return [];
+    const ids = connectionsModal === 'following' ? followedCreatorIds : followerCreatorIds;
+    return ids.map((id) => creators[id]).filter((c): c is Creator => Boolean(c));
+  }, [connectionsModal, isOwnProfile, followedCreatorIds, followerCreatorIds, creators]);
 
   const openEditModal = () => {
     setEditName(creator.displayName);
@@ -146,10 +179,9 @@ export function ProfileView({
     }
   };
 
-  const followingCount =
-    isOwnProfile && typeof followingCountOverride === 'number'
-      ? followingCountOverride
-      : creator.followingCount;
+  const followingCount = isOwnProfile ? followedCreatorIds.length : creator.followingCount;
+  const followersCount = isOwnProfile ? followerCreatorIds.length : creator.followersCount;
+  const isMutual = isFollowed && followsYou;
 
   return (
     <div className="min-h-[100dvh] w-full overflow-y-auto bg-zinc-950 pb-24 lg:pb-10">
@@ -171,7 +203,7 @@ export function ProfileView({
               <h1 className="font-display text-lg font-bold tracking-tight text-white">
                 @{creator.handle}
               </h1>
-              {creator.verified && (
+              {creator.emailVerified && (
                 <BadgeCheck className="h-4 w-4 fill-[#00f2ea] text-zinc-950" />
               )}
             </div>
@@ -179,6 +211,16 @@ export function ProfileView({
 
           {isOwnProfile && (
             <div className="flex items-center gap-2">
+              {isAdmin && onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdmin}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00f2ea]/15 px-3.5 py-2 text-xs font-semibold text-[#00f2ea] ring-1 ring-[#00f2ea]/35 transition-colors hover:bg-[#00f2ea]/25"
+                >
+                  <Shield className="h-4 w-4" />
+                  <span>Admin Panel</span>
+                </button>
+              )}
               {onGoToUpload && (
                 <button
                   type="button"
@@ -206,31 +248,53 @@ export function ProfileView({
 
         {/* Profile Identity & Stats */}
         <section className="flex flex-col items-center text-center">
-          <div className="rounded-full p-1 ring-2 ring-[#ff2e63]/65">
+          <div className="relative rounded-full p-1 ring-2 ring-[#ff2e63]/65">
             <Avatar src={creator.avatar} alt={creator.displayName} size="xl" />
+            {isOnline && !isOwnProfile && (
+              <span
+                title="Online now"
+                className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-emerald-400 ring-2 ring-zinc-950"
+              />
+            )}
           </div>
 
           <h2 className="mt-4 font-display text-xl font-bold text-white">
             {creator.displayName}
           </h2>
+          <p className="mt-1 text-xs text-zinc-500">
+            {creator.emailVerified ? 'Verified Gmail Account' : 'Creator Account'}
+            {!isOwnProfile && isOnline ? ' · Online now' : ''}
+          </p>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
             {creator.bio || 'No bio yet.'}
           </p>
 
           {/* Following / Followers / Likes Stats */}
           <div className="mt-6 grid w-full max-w-sm grid-cols-3 divide-x divide-zinc-800/90">
-            <div className="px-3">
+            <button
+              type="button"
+              disabled={!isOwnProfile}
+              onClick={() => isOwnProfile && setConnectionsModal('following')}
+              className="px-3 text-center transition-opacity hover:opacity-85 disabled:cursor-default"
+            >
               <p className="font-display text-lg font-bold tabular-nums text-white">
                 {formatCompactNumber(followingCount)}
               </p>
               <p className="mt-0.5 text-xs text-zinc-400">Following</p>
-            </div>
-            <div className="px-3">
+            </button>
+
+            <button
+              type="button"
+              disabled={!isOwnProfile}
+              onClick={() => isOwnProfile && setConnectionsModal('followers')}
+              className="px-3 text-center transition-opacity hover:opacity-85 disabled:cursor-default"
+            >
               <p className="font-display text-lg font-bold tabular-nums text-white">
-                {formatCompactNumber(creator.followersCount)}
+                {formatCompactNumber(followersCount)}
               </p>
               <p className="mt-0.5 text-xs text-zinc-400">Followers</p>
-            </div>
+            </button>
+
             <div className="px-3">
               <p className="font-display text-lg font-bold tabular-nums text-white">
                 {formatCompactNumber(liveTotalLikes)}
@@ -239,7 +303,7 @@ export function ProfileView({
             </div>
           </div>
 
-          {/* Primary Action Button */}
+          {/* Primary Action Buttons */}
           <div className="mt-6 flex items-center gap-3">
             {isOwnProfile ? (
               <button
@@ -251,17 +315,64 @@ export function ProfileView({
                 Edit Profile
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => onToggleFollow(creator.id)}
-                className={`min-h-[44px] min-w-[148px] rounded-xl px-6 py-2.5 text-sm font-semibold transition-colors ${
-                  isFollowed
-                    ? 'bg-zinc-900 text-zinc-100 ring-1 ring-zinc-700 hover:bg-zinc-800'
-                    : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
-                }`}
-              >
-                {isFollowed ? 'Following' : 'Follow'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onToggleFollow(creator.id)}
+                  aria-label={isFollowed ? `Unfollow @${creator.handle}` : `Follow @${creator.handle}`}
+                  className={`inline-flex min-h-[44px] min-w-[136px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors ${
+                    isFollowed
+                      ? 'bg-zinc-900 text-zinc-100 ring-1 ring-zinc-700 hover:bg-zinc-800'
+                      : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+                  }`}
+                >
+                  {isFollowed ? (
+                    <>
+                      <UserCheck className="h-4 w-4 text-[#00f2ea]" />
+                      <span>{isMutual ? 'Following · Mutual' : 'Following'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="h-4 w-4" />
+                      <span>{followsYou ? 'Follow Back' : 'Follow'}</span>
+                    </>
+                  )}
+                </button>
+
+                {onStartChat && (
+                  <button
+                    type="button"
+                    onClick={() => onStartChat(creator.id)}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800"
+                  >
+                    <MessageCircle className="h-4 w-4 text-[#00f2ea]" />
+                    <span>Message</span>
+                  </button>
+                )}
+
+                {onStartCall && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onStartCall(creator.id, 'audio')}
+                      aria-label={`Audio call @${creator.handle}`}
+                      title="Audio call"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#00f2ea]"
+                    >
+                      <Phone className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onStartCall(creator.id, 'video')}
+                      aria-label={`Video call @${creator.handle}`}
+                      title="Video call"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#ff2e63]"
+                    >
+                      <Video className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
+              </>
             )}
           </div>
         </section>
@@ -387,6 +498,98 @@ export function ProfileView({
           )}
         </section>
       </div>
+
+      {/* Followers / Following Connections Modal */}
+      {connectionsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={connectionsModal === 'following' ? 'Following' : 'Followers'}
+            className="flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-950 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-900 px-5 py-4">
+              <h2 className="font-display text-base font-bold text-white">
+                {connectionsModal === 'following' ? 'Following' : 'Followers'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setConnectionsModal(null)}
+                aria-label="Close"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-900 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 divide-y divide-zinc-900 overflow-y-auto">
+              {modalPeople.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-zinc-400">
+                  {connectionsModal === 'following'
+                    ? 'You are not following anyone yet.'
+                    : 'No followers yet.'}
+                </div>
+              ) : (
+                modalPeople.map((person) => {
+                  const followingThisPerson = followedCreatorIds.includes(person.id);
+                  return (
+                    <div
+                      key={person.id}
+                      className="flex items-center justify-between gap-3 px-5 py-3.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConnectionsModal(null);
+                          onOpenCreator?.(person.id);
+                        }}
+                        className="flex min-w-0 items-center gap-3 text-left"
+                      >
+                        <Avatar src={person.avatar} alt={person.displayName} size="sm" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-white">
+                            {person.displayName}
+                          </p>
+                          <p className="truncate text-xs text-zinc-400">@{person.handle}</p>
+                        </div>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {onStartChat && person.id !== currentUserId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConnectionsModal(null);
+                              onStartChat(person.id);
+                            }}
+                            aria-label={`Message @${person.handle}`}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-[#00f2ea] ring-1 ring-zinc-800 hover:bg-zinc-800"
+                          >
+                            <MessageCircle className="h-4 w-4" />
+                          </button>
+                        )}
+                        {person.id !== currentUserId && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFollow(person.id)}
+                            className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                              followingThisPerson
+                                ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                                : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+                            }`}
+                          >
+                            {followingThisPerson ? 'Following' : 'Follow'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Profile Modal */}
       {isEditing && (

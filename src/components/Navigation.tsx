@@ -1,4 +1,4 @@
-import { Compass, Home, Inbox, LogOut, Plus, User } from 'lucide-react';
+import { Compass, Home, Inbox, LogOut, Plus, Shield, User } from 'lucide-react';
 import { Creator, TabKey } from '../types';
 import { Avatar } from './Avatar';
 
@@ -7,6 +7,7 @@ interface NavigationProps {
   unreadInboxCount: number;
   followedCreators: Creator[];
   currentUser: Creator;
+  isAdmin: boolean;
   onSelectTab: (tab: TabKey) => void;
   onSelectCreator: (creatorId: string) => void;
   onLogout: () => void;
@@ -17,6 +18,7 @@ export function Navigation({
   unreadInboxCount,
   followedCreators,
   currentUser,
+  isAdmin,
   onSelectTab,
   onSelectCreator,
   onLogout,
@@ -27,12 +29,13 @@ export function Navigation({
     { key: 'upload', label: 'Upload', icon: Plus },
     { key: 'inbox', label: 'Inbox', icon: Inbox },
     { key: 'profile', label: 'Profile', icon: User },
+    ...(isAdmin ? [{ key: 'admin' as TabKey, label: 'Admin Panel', icon: Shield }] : []),
   ];
 
   return (
     <>
       {/* Desktop Left Navigation Rail */}
-      <aside className="hidden h-[100dvh] w-60 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950 px-4 py-6 lg:flex">
+      <aside className="hidden h-full w-60 shrink-0 flex-col justify-between border-r border-zinc-900 bg-zinc-950 px-4 py-6 lg:flex">
         <div>
           {/* Brand Wordmark */}
           <button
@@ -54,6 +57,7 @@ export function Navigation({
               const Icon = item.icon;
               const isActive = activeTab === item.key;
               const isUpload = item.key === 'upload';
+              const isAdminItem = item.key === 'admin';
 
               return (
                 <button
@@ -63,7 +67,9 @@ export function Navigation({
                   className={`flex min-h-[46px] w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-colors ${
                     isActive
                       ? 'bg-zinc-900 text-white'
-                      : 'text-zinc-400 hover:bg-zinc-900/60 hover:text-zinc-100'
+                      : isAdminItem
+                        ? 'text-[#00f2ea] hover:bg-zinc-900/70'
+                        : 'text-zinc-400 hover:bg-zinc-900/60 hover:text-zinc-100'
                   }`}
                 >
                   <span className="flex items-center gap-3">
@@ -73,7 +79,13 @@ export function Navigation({
                       </span>
                     ) : (
                       <Icon
-                        className={`h-5 w-5 ${isActive ? 'text-[#ff2e63]' : 'text-current'}`}
+                        className={`h-5 w-5 ${
+                          isAdminItem
+                            ? 'text-[#00f2ea]'
+                            : isActive
+                              ? 'text-[#ff2e63]'
+                              : 'text-current'
+                        }`}
                       />
                     )}
                     <span className="whitespace-nowrap">{item.label}</span>
@@ -149,7 +161,7 @@ export function Navigation({
         aria-label="Bottom navigation"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-zinc-950/92 backdrop-blur-md pb-safe lg:hidden"
       >
-        <div className="grid h-16 grid-cols-5 items-center px-1">
+        <div className={`grid h-16 items-center px-1 ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -178,7 +190,7 @@ export function Navigation({
             aria-label="Upload video"
             className="flex min-h-[48px] items-center justify-center transition-transform active:scale-90"
           >
-            <span className="flex h-8 w-11 items-center justify-center rounded-lg bg-white text-zinc-950 shadow-[-3px_0_0_#00f2ea,3px_0_0_#ff2e63]">
+            <span className="flex h-8 w-10 items-center justify-center rounded-lg bg-white text-zinc-950 shadow-[-3px_0_0_#00f2ea,3px_0_0_#ff2e63]">
               <Plus className="h-5 w-5 stroke-[3]" />
             </span>
           </button>
@@ -211,6 +223,19 @@ export function Navigation({
             <User className={`h-5 w-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : ''}`} />
             <span className="text-[10px] font-semibold tracking-tight">Profile</span>
           </button>
+
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onSelectTab('admin')}
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
+                activeTab === 'admin' ? 'text-[#00f2ea]' : 'text-zinc-500'
+              }`}
+            >
+              <Shield className={`h-5 w-5 ${activeTab === 'admin' ? 'stroke-[2.5]' : ''}`} />
+              <span className="text-[10px] font-semibold tracking-tight">Admin</span>
+            </button>
+          )}
         </div>
       </nav>
     </>

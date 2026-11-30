@@ -531,8 +531,19 @@ export function VideoCard({
             )}
           </button>
 
-          {!isOwnVideo && isFollowed && (
-            <span className="text-xs font-medium text-zinc-300/90 drop-shadow">· Following</span>
+          {!isOwnVideo && (
+            <button
+              type="button"
+              onClick={handleFollowClick}
+              aria-pressed={isFollowed}
+              className={`min-h-[28px] rounded-lg px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                isFollowed
+                  ? 'bg-white/15 text-white backdrop-blur-md hover:bg-white/25'
+                  : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+              }`}
+            >
+              {isFollowed ? 'Following' : 'Follow'}
+            </button>
           )}
         </div>
 

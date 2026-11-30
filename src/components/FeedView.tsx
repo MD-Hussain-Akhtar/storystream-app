@@ -157,7 +157,7 @@ export function FeedView({
   // Clean centered dark-mode empty state when no videos exist
   if (videos.length === 0 && !isModal) {
     return (
-      <div className="relative flex h-[100dvh] w-full flex-col bg-zinc-950">
+      <div className="relative flex h-full w-full flex-col bg-zinc-950">
         {/* Top Switcher Bar */}
         <header className="flex items-center justify-between px-4 pb-3 pt-4 pt-safe">
           <span className="font-display text-lg font-extrabold tracking-tight text-white lg:invisible">
@@ -227,9 +227,9 @@ export function FeedView({
   }
 
   return (
-    <div className="relative flex h-[100dvh] w-full items-center justify-center bg-black lg:bg-zinc-950">
+    <div className="relative flex h-full w-full items-center justify-center bg-black lg:bg-zinc-950">
       {/* Center Vertical 9:16 Stage */}
-      <div className="relative h-full w-full overflow-hidden bg-black lg:my-4 lg:h-[calc(100dvh-2rem)] lg:w-auto lg:aspect-[9/16] lg:rounded-3xl lg:ring-1 lg:ring-zinc-800/90 lg:shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+      <div className="relative h-full w-full overflow-hidden bg-black lg:my-4 lg:h-[calc(100%-2rem)] lg:w-auto lg:aspect-[9/16] lg:rounded-3xl lg:ring-1 lg:ring-zinc-800/90 lg:shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
         {/* Top Overlay Bar */}
         <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-4 pb-3 pt-4 pt-safe">
           <div className="pointer-events-auto flex min-w-[44px] items-center">

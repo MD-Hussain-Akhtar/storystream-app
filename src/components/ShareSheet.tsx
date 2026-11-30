@@ -1,20 +1,32 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy, Link2, Share2, X } from 'lucide-react';
+import { Check, Copy, Link2, SendHorizontal, Share2, X } from 'lucide-react';
 import { Creator, VideoItem } from '../types';
+import { Avatar } from './Avatar';
 
 interface ShareSheetProps {
   video: VideoItem | null;
   creator: Creator | null;
+  peopleToShareWith: Creator[];
   onClose: () => void;
   onShareRecorded: (videoId: string, label: string) => void;
+  onSendVideoToChat: (recipientId: string, videoId: string) => Promise<void>;
 }
 
-export function ShareSheet({ video, creator, onClose, onShareRecorded }: ShareSheetProps) {
+export function ShareSheet({
+  video,
+  creator,
+  peopleToShareWith,
+  onClose,
+  onShareRecorded,
+  onSendVideoToChat,
+}: ShareSheetProps) {
   const [copied, setCopied] = useState(false);
+  const [sentIds, setSentIds] = useState<string[]>([]);
 
   useEffect(() => {
     setCopied(false);
+    setSentIds([]);
     if (!video) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -61,10 +73,17 @@ export function ShareSheet({ video, creator, onClose, onShareRecorded }: ShareSh
         onClose();
         return;
       } catch {
-        // User cancelled or Web Share unsupported in iframe; fall back to copy
+        // Fallback to copy
       }
     }
     await handleCopyLink();
+  };
+
+  const handleSendToPerson = async (person: Creator) => {
+    if (!video || sentIds.includes(person.id)) return;
+    setSentIds((prev) => [...prev, person.id]);
+    await onSendVideoToChat(person.id, video.id);
+    onShareRecorded(video.id, `Sent video to @${person.handle}`);
   };
 
   return (
@@ -96,7 +115,7 @@ export function ShareSheet({ video, creator, onClose, onShareRecorded }: ShareSh
 
             <div className="flex items-center justify-between pb-4">
               <div>
-                <h2 className="font-display text-base font-bold text-white">Share clip</h2>
+                <h2 className="font-display text-base font-bold text-white">Share video</h2>
                 <p className="mt-0.5 text-xs text-zinc-400">@{creator.handle}</p>
               </div>
               <button
@@ -108,6 +127,46 @@ export function ShareSheet({ video, creator, onClose, onShareRecorded }: ShareSh
                 <X className="h-5 w-5" />
               </button>
             </div>
+
+            {/* Direct Send in Chat */}
+            {peopleToShareWith.length > 0 && (
+              <div className="mb-4">
+                <p className="mb-2.5 text-xs font-semibold text-zinc-400">Send in chat</p>
+                <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+                  {peopleToShareWith.slice(0, 8).map((person) => {
+                    const alreadySent = sentIds.includes(person.id);
+                    return (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => handleSendToPerson(person)}
+                        className="flex w-16 shrink-0 flex-col items-center gap-1.5 text-center"
+                      >
+                        <div className="relative">
+                          <Avatar src={person.avatar} alt={person.displayName} size="md" />
+                          <span
+                            className={`absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full ring-2 ring-zinc-950 ${
+                              alreadySent
+                                ? 'bg-[#00f2ea] text-zinc-950'
+                                : 'bg-[#ff2e63] text-white'
+                            }`}
+                          >
+                            {alreadySent ? (
+                              <Check className="h-3 w-3 stroke-[3]" />
+                            ) : (
+                              <SendHorizontal className="h-2.5 w-2.5" />
+                            )}
+                          </span>
+                        </div>
+                        <span className="w-full truncate text-[11px] font-medium text-zinc-300">
+                          {person.displayName}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Direct Link Preview */}
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3.5 py-2.5">

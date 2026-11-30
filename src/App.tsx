@@ -1,16 +1,29 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BadgeCheck, Heart, MessageCircle, SendHorizontal } from 'lucide-react';
-import { AppStatePayload, FeedFilter, TabKey, VideoItem } from './types';
+import { BadgeCheck, Heart, MessageCircle, SendHorizontal, Trash2 } from 'lucide-react';
+import {
+  ActivityItem,
+  AppStatePayload,
+  AuditLogEntry,
+  ChatMessage,
+  Creator,
+  FeedFilter,
+  TabKey,
+  VideoItem,
+} from './types';
 import {
   addVideoComment,
   AuthResponse,
   clearAuthenticatedVideoCache,
   createVideoPost,
+  deleteVideoComment,
   deleteVideoPost,
+  fetchAppState,
   logoutAccount,
   markActivitiesRead,
+  markConversationRead,
   recordVideoShare,
+  sendDirectMessage,
   toggleCommentLikeApi,
   toggleCreatorFollow,
   toggleVideoLike,
@@ -25,9 +38,13 @@ import { DiscoverView } from './components/DiscoverView';
 import { UploadView, PublishVideoPayload } from './components/UploadView';
 import { InboxView } from './components/InboxView';
 import { ProfileView } from './components/ProfileView';
+import { AdminDashboardView } from './components/AdminDashboardView';
+import { CallOverlay } from './components/CallOverlay';
+import { WebDownloadBanner } from './components/WebDownloadBanner';
 import { CommentsDrawer } from './components/CommentsDrawer';
 import { ShareSheet } from './components/ShareSheet';
 import { Avatar } from './components/Avatar';
+import { useWebRTCCall } from './hooks/useWebRTCCall';
 
 interface ModalFeedState {
   videos: VideoItem[];
@@ -36,7 +53,7 @@ interface ModalFeedState {
 }
 
 export default function App() {
-  // Strict memory-only authentication state: starts unauthenticated so AuthScreen is shown first
+  // Strict memory-only authentication state: unauthenticated loads AuthScreen exclusively
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [state, setState] = useState<AppStatePayload | null>(null);
 
@@ -51,12 +68,17 @@ export default function App() {
   const [discoverTag, setDiscoverTag] = useState('all');
 
   const [viewingCreatorId, setViewingCreatorId] = useState<string | null>(null);
+  const [activeChatPartnerId, setActiveChatPartnerId] = useState<string | null>(null);
+  const [typingPartnerIds, setTypingPartnerIds] = useState<string[]>([]);
   const [modalFeed, setModalFeed] = useState<ModalFeedState | null>(null);
 
   const [commentsVideoId, setCommentsVideoId] = useState<string | null>(null);
   const [shareVideoId, setShareVideoId] = useState<string | null>(null);
   const [desktopCommentDraft, setDesktopCommentDraft] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [liveAuditEntries, setLiveAuditEntries] = useState<AuditLogEntry[]>([]);
+
+  const wsRef = useRef<WebSocket | null>(null);
 
   // Clear any legacy dummy state from localStorage on boot
   useEffect(() => {
@@ -74,24 +96,287 @@ export default function App() {
     }, 2400);
   }, []);
 
+  const callState = useWebRTCCall({
+    wsRef,
+    currentUserId: state?.currentUserId ?? null,
+    creators: state?.creators ?? {},
+    onToast: showToast,
+  });
+
+  const handleCallSocketEventRef = useRef(callState.handleCallSocketEvent);
+  const resetCallStateRef = useRef(callState.resetCallState);
+
+  useEffect(() => {
+    handleCallSocketEventRef.current = callState.handleCallSocketEvent;
+  }, [callState.handleCallSocketEvent]);
+
+  useEffect(() => {
+    resetCallStateRef.current = callState.resetCallState;
+  }, [callState.resetCallState]);
+
+  // --- Real-Time WebSocket Connection (Presence, Direct Chat, Typing, Live Feed, Calls & Notifications) ---
+  useEffect(() => {
+    if (!authToken) {
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+      resetCallStateRef.current();
+      setTypingPartnerIds([]);
+      return;
+    }
+
+    let closedByEffect = false;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      if (closedByEffect) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: 'auth', token: authToken }));
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          const parsed = JSON.parse(String(ev.data)) as { event?: string; payload?: Record<string, unknown> };
+          const event = parsed.event;
+          const payload = parsed.payload ?? {};
+
+          if (event === 'auth:ok' || event === 'presence:update') {
+            const onlineUserIds = Array.isArray(payload.onlineUserIds)
+              ? (payload.onlineUserIds as string[])
+              : [];
+            setState((prev) => (prev ? { ...prev, onlineUserIds } : prev));
+            return;
+          }
+
+          if (event && event.startsWith('call:')) {
+            handleCallSocketEventRef.current(event, payload);
+            return;
+          }
+
+          if (event === 'chat:message' && payload.message) {
+            const incoming = payload.message as ChatMessage;
+            setState((prev) => {
+              if (!prev) return prev;
+              // Idempotent guard against duplicate broadcasts on reconnect
+              if (prev.messages.some((m) => m.id === incoming.id)) return prev;
+              return {
+                ...prev,
+                messages: [...prev.messages, incoming],
+              };
+            });
+            return;
+          }
+
+          if (event === 'chat:read') {
+            const conversationId = String(payload.conversationId || '');
+            const readerId = String(payload.readerId || '');
+            const readAt = typeof payload.readAt === 'number' ? payload.readAt : Date.now();
+            setState((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                messages: prev.messages.map((m) =>
+                  m.conversationId === conversationId && m.recipientId === readerId && !m.readAt
+                    ? { ...m, readAt }
+                    : m,
+                ),
+              };
+            });
+            return;
+          }
+
+          if (event === 'chat:typing') {
+            const senderId = String(payload.senderId || '');
+            const isTyping = Boolean(payload.isTyping);
+            if (!senderId) return;
+            setTypingPartnerIds((prev) => {
+              if (isTyping) {
+                return prev.includes(senderId) ? prev : [...prev, senderId];
+              }
+              return prev.filter((id) => id !== senderId);
+            });
+            return;
+          }
+
+          if (event === 'activity:new' && payload.activity) {
+            const incomingAct = payload.activity as ActivityItem;
+            setState((prev) => {
+              if (!prev) return prev;
+              if (prev.activities.some((a) => a.id === incomingAct.id)) return prev;
+              return {
+                ...prev,
+                activities: [incomingAct, ...prev.activities],
+              };
+            });
+            return;
+          }
+
+          if (event === 'creator:joined' && payload.creator) {
+            const creator = payload.creator as Creator;
+            setState((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                creators: {
+                  ...prev.creators,
+                  [creator.id]: creator,
+                },
+              };
+            });
+            return;
+          }
+
+          if (event === 'auth:revoked') {
+            const reason =
+              typeof payload.reason === 'string' && payload.reason
+                ? payload.reason
+                : 'Your session has been revoked by an administrator.';
+            closedByEffect = true;
+            ws.close();
+            resetCallStateRef.current();
+            clearAuthenticatedVideoCache();
+            setAuthToken(null);
+            setState(null);
+            setLiveAuditEntries([]);
+            setViewingCreatorId(null);
+            setActiveChatPartnerId(null);
+            setModalFeed(null);
+            setCommentsVideoId(null);
+            setShareVideoId(null);
+            setActiveTab('home');
+            showToast(reason);
+            return;
+          }
+
+          if (event === 'video:created' && payload.video) {
+            const video = payload.video as VideoItem;
+            setState((prev) => {
+              if (!prev) return prev;
+              if (prev.videos.some((v) => v.id === video.id)) return prev;
+              return {
+                ...prev,
+                videos: [video, ...prev.videos],
+              };
+            });
+            return;
+          }
+
+          if (event === 'video:deleted' && typeof payload.videoId === 'string') {
+            const removedId = payload.videoId;
+            setState((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                videos: prev.videos.filter((v) => v.id !== removedId),
+                likedVideoIds: prev.likedVideoIds.filter((id) => id !== removedId),
+              };
+            });
+            setCommentsVideoId((curr) => (curr === removedId ? null : curr));
+            setShareVideoId((curr) => (curr === removedId ? null : curr));
+            return;
+          }
+
+          if (event === 'creator:deleted' && typeof payload.creatorId === 'string') {
+            const removedCreatorId = payload.creatorId;
+            setState((prev) => {
+              if (!prev) return prev;
+              const nextCreators = { ...prev.creators };
+              delete nextCreators[removedCreatorId];
+              return {
+                ...prev,
+                creators: nextCreators,
+                followedCreatorIds: prev.followedCreatorIds.filter((id) => id !== removedCreatorId),
+                followerCreatorIds: prev.followerCreatorIds.filter((id) => id !== removedCreatorId),
+                onlineUserIds: prev.onlineUserIds.filter((id) => id !== removedCreatorId),
+              };
+            });
+            setViewingCreatorId((curr) => (curr === removedCreatorId ? null : curr));
+            setActiveChatPartnerId((curr) => (curr === removedCreatorId ? null : curr));
+            return;
+          }
+
+          if (event === 'chat:messages_purged' && Array.isArray(payload.messageIds)) {
+            const purged = new Set(payload.messageIds as string[]);
+            setState((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                messages: prev.messages.filter((m) => !purged.has(m.id)),
+              };
+            });
+            return;
+          }
+
+          if (event === 'admin:audit' && payload.entry) {
+            const entry = payload.entry as AuditLogEntry;
+            setLiveAuditEntries((prev) => {
+              if (prev.some((e) => e.id === entry.id)) return prev;
+              return [entry, ...prev].slice(0, 120);
+            });
+          }
+        } catch {
+          // Ignore malformed payloads
+        }
+      };
+
+      ws.onclose = () => {
+        if (closedByEffect) return;
+        reconnectTimer = window.setTimeout(() => {
+          fetchAppState(authToken)
+            .then((fresh) => {
+              if (!closedByEffect) setState(fresh);
+            })
+            .catch(() => {});
+          connect();
+        }, 2500);
+      };
+    };
+
+    connect();
+
+    return () => {
+      closedByEffect = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [authToken, showToast]);
+
   const handleAuthenticated = useCallback((auth: AuthResponse) => {
     setAuthToken(auth.token);
     setState(auth.state);
-    setActiveTab('home');
+    setLiveAuditEntries([]);
+    // Automatically open Admin Dashboard when logging in with the Super Admin Gmail account
+    setActiveTab(auth.state.isAdmin ? 'admin' : 'home');
     setFeedFilter('forYou');
     setViewingCreatorId(null);
+    setActiveChatPartnerId(null);
     setModalFeed(null);
     setHomeTargetVideoId(null);
   }, []);
 
   const handleLogout = useCallback(async () => {
+    resetCallStateRef.current();
     if (authToken) {
       await logoutAccount(authToken);
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
     }
     clearAuthenticatedVideoCache();
     setAuthToken(null);
     setState(null);
+    setLiveAuditEntries([]);
     setViewingCreatorId(null);
+    setActiveChatPartnerId(null);
     setModalFeed(null);
     setCommentsVideoId(null);
     setShareVideoId(null);
@@ -101,10 +386,18 @@ export default function App() {
   const handleApiError = useCallback(
     (err: unknown, fallbackMessage: string) => {
       const msg = err instanceof Error ? err.message : fallbackMessage;
-      if (msg.toLowerCase().includes('session expired') || msg.toLowerCase().includes('authentication required')) {
+      const lower = msg.toLowerCase();
+      if (
+        lower.includes('session expired') ||
+        lower.includes('authentication required') ||
+        lower.includes('blocked by an administrator') ||
+        lower.includes('account no longer exists')
+      ) {
         clearAuthenticatedVideoCache();
         setAuthToken(null);
         setState(null);
+        setLiveAuditEntries([]);
+        showToast(msg);
         return;
       }
       showToast(msg);
@@ -133,10 +426,19 @@ export default function App() {
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
   }, [state]);
 
-  const unreadInboxCount = useMemo(
-    () => (state ? state.activities.filter((a) => !a.read).length : 0),
-    [state],
-  );
+  const otherRegisteredCreators = useMemo(() => {
+    if (!state) return [];
+    return Object.values(state.creators).filter((c) => c.id !== state.currentUserId);
+  }, [state]);
+
+  const unreadInboxCount = useMemo(() => {
+    if (!state) return 0;
+    const unreadActs = state.activities.filter((a) => !a.read).length;
+    const unreadMsgs = state.messages.filter(
+      (m) => m.recipientId === state.currentUserId && !m.readAt,
+    ).length;
+    return unreadActs + unreadMsgs;
+  }, [state]);
 
   const activeDesktopVideo = useMemo(() => {
     if (activeFeedVideoId) {
@@ -242,6 +544,20 @@ export default function App() {
     [authToken, handleApiError],
   );
 
+  const handleDeleteComment = useCallback(
+    async (videoId: string, commentId: string) => {
+      if (!authToken) return;
+      try {
+        const res = await deleteVideoComment(authToken, videoId, commentId);
+        setState(res.state);
+        showToast('Comment deleted');
+      } catch (err) {
+        handleApiError(err, 'Could not delete comment.');
+      }
+    },
+    [authToken, showToast, handleApiError],
+  );
+
   const handleShareRecorded = useCallback(
     async (videoId: string, label: string) => {
       if (!authToken) return;
@@ -254,6 +570,61 @@ export default function App() {
       }
     },
     [authToken, showToast, handleApiError],
+  );
+
+  const handleSendMessage = useCallback(
+    async (recipientId: string, text: string, sharedVideoId?: string) => {
+      if (!authToken) return;
+      try {
+        const { message } = await sendDirectMessage(authToken, {
+          recipientId,
+          text,
+          sharedVideoId,
+        });
+        setState((prev) => {
+          if (!prev) return prev;
+          if (prev.messages.some((m) => m.id === message.id)) return prev;
+          return { ...prev, messages: [...prev.messages, message] };
+        });
+      } catch (err) {
+        handleApiError(err, 'Could not send message.');
+      }
+    },
+    [authToken, handleApiError],
+  );
+
+  const handleSendVideoToChat = useCallback(
+    async (recipientId: string, videoId: string) => {
+      await handleSendMessage(recipientId, 'Shared a video', videoId);
+    },
+    [handleSendMessage],
+  );
+
+  const handleTypingChange = useCallback((recipientId: string, isTyping: boolean) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'chat:typing', recipientId, isTyping }));
+    }
+  }, []);
+
+  const handleMarkConversationRead = useCallback(
+    async (partnerId: string) => {
+      if (!authToken) return;
+      setState((prev) => {
+        if (!prev) return prev;
+        const now = Date.now();
+        return {
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.senderId === partnerId && m.recipientId === prev.currentUserId && !m.readAt
+              ? { ...m, readAt: now }
+              : m,
+          ),
+        };
+      });
+      await markConversationRead(authToken, partnerId);
+    },
+    [authToken],
   );
 
   const handlePublishVideo = useCallback(
@@ -316,10 +687,18 @@ export default function App() {
 
   // Strict Authentication Gate: show ONLY the Sign Up / Login screen when not logged in
   if (!authToken || !state || !currentUser) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col bg-zinc-950 text-zinc-50">
+        <WebDownloadBanner onToast={showToast} />
+        <div className="flex-1">
+          <AuthScreen onAuthenticated={handleAuthenticated} />
+        </div>
+      </div>
+    );
   }
 
   const handleSelectTab = (tab: TabKey) => {
+    if (tab === 'admin' && !state.isAdmin) return;
     setViewingCreatorId(null);
     setModalFeed(null);
     if (tab === 'home') {
@@ -336,6 +715,14 @@ export default function App() {
     } else {
       setViewingCreatorId(creatorId);
     }
+  };
+
+  const handleStartChat = (creatorId: string) => {
+    if (creatorId === state.currentUserId) return;
+    setModalFeed(null);
+    setViewingCreatorId(null);
+    setActiveChatPartnerId(creatorId);
+    setActiveTab('inbox');
   };
 
   const handleOpenHandleProfile = (handle: string) => {
@@ -373,29 +760,43 @@ export default function App() {
   const viewedCreator = viewingCreatorId ? state.creators[viewingCreatorId] ?? null : null;
 
   return (
-    <div className="flex h-[100dvh] w-full overflow-hidden bg-zinc-950 text-zinc-50">
-      {/* Responsive Left Rail (Desktop) & Fixed Bottom Bar (Mobile) */}
-      <Navigation
-        activeTab={viewingCreatorId ? 'discover' : activeTab}
-        unreadInboxCount={unreadInboxCount}
-        followedCreators={followedCreators}
-        currentUser={currentUser}
-        onSelectTab={handleSelectTab}
-        onSelectCreator={handleOpenCreator}
-        onLogout={handleLogout}
-      />
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-zinc-950 text-zinc-50">
+      {/* Top Download App Option (visible only when opened in web browser) */}
+      <WebDownloadBanner onToast={showToast} />
 
-      {/* Primary Workspace */}
-      <main className="relative flex min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Responsive Left Rail (Desktop) & Fixed Bottom Bar (Mobile) */}
+        <Navigation
+          activeTab={viewingCreatorId ? 'discover' : activeTab}
+          unreadInboxCount={unreadInboxCount}
+          followedCreators={followedCreators}
+          currentUser={currentUser}
+          isAdmin={state.isAdmin}
+          onSelectTab={handleSelectTab}
+          onSelectCreator={handleOpenCreator}
+          onLogout={handleLogout}
+        />
+
+        {/* Primary Workspace */}
+        <main className="relative flex min-w-0 flex-1 overflow-hidden">
         {viewedCreator ? (
           <ProfileView
             creator={viewedCreator}
+            creators={state.creators}
+            currentUserId={state.currentUserId}
             isOwnProfile={false}
             isFollowed={state.followedCreatorIds.includes(viewedCreator.id)}
+            followsYou={state.followerCreatorIds.includes(viewedCreator.id)}
+            isOnline={state.onlineUserIds.includes(viewedCreator.id)}
             allVideos={state.videos}
             likedVideoIds={state.likedVideoIds}
+            followedCreatorIds={state.followedCreatorIds}
+            followerCreatorIds={state.followerCreatorIds}
             onBack={() => setViewingCreatorId(null)}
             onToggleFollow={handleToggleFollow}
+            onStartChat={handleStartChat}
+            onStartCall={callState.startCall}
+            onOpenCreator={handleOpenCreator}
             onSelectVideo={handleOpenModalVideo}
           />
         ) : activeTab === 'home' ? (
@@ -408,7 +809,7 @@ export default function App() {
                 currentUserId={state.currentUserId}
                 likedVideoIds={state.likedVideoIds}
                 followedCreatorIds={state.followedCreatorIds}
-                isMuted={isMuted}
+                isMuted={isMuted || Boolean(callState.activeCall)}
                 feedFilter={feedFilter}
                 initialVideoId={homeTargetVideoId}
                 onFeedFilterChange={setFeedFilter}
@@ -427,7 +828,7 @@ export default function App() {
 
             {/* Wide Desktop Contextual Side Panel when a video is playing */}
             {activeDesktopVideo && activeDesktopCreator && (
-              <aside className="hidden h-[100dvh] w-[360px] shrink-0 flex-col border-l border-zinc-900 bg-zinc-950 xl:flex">
+              <aside className="hidden h-full w-[360px] shrink-0 flex-col border-l border-zinc-900 bg-zinc-950 xl:flex">
                 <div className="border-b border-zinc-900 p-5">
                   <div className="flex items-center justify-between gap-3">
                     <button
@@ -445,7 +846,7 @@ export default function App() {
                           <p className="truncate font-display text-sm font-bold text-white">
                             {activeDesktopCreator.displayName}
                           </p>
-                          {activeDesktopCreator.verified && (
+                          {activeDesktopCreator.emailVerified && (
                             <BadgeCheck className="h-3.5 w-3.5 shrink-0 fill-[#00f2ea] text-zinc-950" />
                           )}
                         </div>
@@ -456,19 +857,29 @@ export default function App() {
                     </button>
 
                     {activeDesktopCreator.id !== state.currentUserId && (
-                      <button
-                        type="button"
-                        onClick={() => handleToggleFollow(activeDesktopCreator.id)}
-                        className={`min-h-[36px] shrink-0 rounded-xl px-4 py-1.5 text-xs font-semibold transition-colors ${
-                          state.followedCreatorIds.includes(activeDesktopCreator.id)
-                            ? 'bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800'
-                            : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
-                        }`}
-                      >
-                        {state.followedCreatorIds.includes(activeDesktopCreator.id)
-                          ? 'Following'
-                          : 'Follow'}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartChat(activeDesktopCreator.id)}
+                          aria-label={`Message @${activeDesktopCreator.handle}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-[#00f2ea] ring-1 ring-zinc-800 hover:bg-zinc-800"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleFollow(activeDesktopCreator.id)}
+                          className={`min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                            state.followedCreatorIds.includes(activeDesktopCreator.id)
+                              ? 'bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800'
+                              : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+                          }`}
+                        >
+                          {state.followedCreatorIds.includes(activeDesktopCreator.id)
+                            ? 'Following'
+                            : 'Follow'}
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -515,40 +926,61 @@ export default function App() {
                       Be the first to comment on this video.
                     </p>
                   ) : (
-                    activeDesktopVideo.comments.map((comment) => (
-                      <div key={comment.id} className="flex items-start gap-2.5">
-                        <Avatar src={comment.authorAvatar} alt={comment.authorName} size="xs" />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                            <span className="truncate font-semibold text-zinc-300">
-                              @{comment.authorHandle}
-                            </span>
-                            <span>·</span>
-                            <span>{formatRelativeTime(comment.createdAt)}</span>
+                    activeDesktopVideo.comments.map((comment) => {
+                      const canModerate =
+                        state.isAdmin ||
+                        comment.authorId === state.currentUserId ||
+                        activeDesktopVideo.creatorId === state.currentUserId;
+                      return (
+                        <div key={comment.id} className="flex items-start gap-2.5">
+                          <Avatar src={comment.authorAvatar} alt={comment.authorName} size="xs" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
+                              <span className="truncate font-semibold text-zinc-300">
+                                @{comment.authorHandle}
+                              </span>
+                              <span>·</span>
+                              <span>{formatRelativeTime(comment.createdAt)}</span>
+                            </div>
+                            <p className="mt-0.5 break-words text-xs leading-relaxed text-zinc-200">
+                              {comment.text}
+                            </p>
                           </div>
-                          <p className="mt-0.5 break-words text-xs leading-relaxed text-zinc-200">
-                            {comment.text}
-                          </p>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {canModerate && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleDeleteComment(activeDesktopVideo.id, comment.id)
+                                }
+                                aria-label="Delete comment"
+                                title="Delete comment"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleToggleCommentLike(activeDesktopVideo.id, comment.id)
+                              }
+                              aria-label="Like comment"
+                              className="flex flex-col items-center gap-0.5 text-zinc-500 hover:text-white"
+                            >
+                              <Heart
+                                className={`h-3.5 w-3.5 ${
+                                  comment.isLiked ? 'fill-[#ff2e63] text-[#ff2e63]' : ''
+                                }`}
+                              />
+                              <span className="text-[10px] tabular-nums">
+                                {formatCompactNumber(comment.likes)}
+                              </span>
+                            </button>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleToggleCommentLike(activeDesktopVideo.id, comment.id)
-                          }
-                          aria-label="Like comment"
-                          className="flex flex-col items-center gap-0.5 text-zinc-500 hover:text-white"
-                        >
-                          <Heart
-                            className={`h-3.5 w-3.5 ${
-                              comment.isLiked ? 'fill-[#ff2e63] text-[#ff2e63]' : ''
-                            }`}
-                          />
-                          <span className="text-[10px] tabular-nums">
-                            {formatCompactNumber(comment.likes)}
-                          </span>
-                        </button>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
 
@@ -582,6 +1014,8 @@ export default function App() {
             creators={state.creators}
             currentUserId={state.currentUserId}
             followedCreatorIds={state.followedCreatorIds}
+            followerCreatorIds={state.followerCreatorIds}
+            onlineUserIds={state.onlineUserIds}
             searchQuery={discoverQuery}
             selectedTag={discoverTag}
             onSearchQueryChange={setDiscoverQuery}
@@ -589,6 +1023,8 @@ export default function App() {
             onSelectVideo={handleOpenModalVideo}
             onOpenCreator={handleOpenCreator}
             onToggleFollow={handleToggleFollow}
+            onStartChat={handleStartChat}
+            onStartCall={callState.startCall}
           />
         ) : activeTab === 'upload' ? (
           <UploadView
@@ -598,29 +1034,60 @@ export default function App() {
           />
         ) : activeTab === 'inbox' ? (
           <InboxView
-            activities={state.activities}
+            currentUserId={state.currentUserId}
+            creators={state.creators}
             videos={state.videos}
-            onMarkAllRead={handleMarkAllRead}
-            onOpenVideo={(videoId) => handleOpenModalVideo(videoId, state.videos, 'Activity')}
+            activities={state.activities}
+            messages={state.messages}
+            onlineUserIds={state.onlineUserIds}
+            typingPartnerIds={typingPartnerIds}
+            activeChatPartnerId={activeChatPartnerId}
+            onSelectChatPartner={setActiveChatPartnerId}
+            onSendMessage={(recipientId, text) => handleSendMessage(recipientId, text)}
+            onTypingChange={handleTypingChange}
+            onMarkConversationRead={handleMarkConversationRead}
+            onMarkAllActivitiesRead={handleMarkAllRead}
+            onOpenVideo={(videoId) => handleOpenModalVideo(videoId, state.videos, 'Shared Video')}
+            onOpenCreator={handleOpenCreator}
             onOpenHandleProfile={handleOpenHandleProfile}
+            onStartCall={callState.startCall}
+          />
+        ) : activeTab === 'admin' && state.isAdmin ? (
+          <AdminDashboardView
+            authToken={authToken}
+            creators={state.creators}
+            liveAuditEntries={liveAuditEntries}
+            onStateUpdated={setState}
+            onSelectVideo={handleOpenModalVideo}
+            onOpenFeed={() => handleSelectTab('home')}
+            onLogout={handleLogout}
+            onToast={showToast}
           />
         ) : (
           <ProfileView
             creator={currentUser}
+            creators={state.creators}
+            currentUserId={state.currentUserId}
             isOwnProfile
+            isAdmin={state.isAdmin}
             isFollowed={false}
             allVideos={state.videos}
             likedVideoIds={state.likedVideoIds}
-            followingCountOverride={state.followedCreatorIds.length}
+            followedCreatorIds={state.followedCreatorIds}
+            followerCreatorIds={state.followerCreatorIds}
             onToggleFollow={handleToggleFollow}
+            onStartChat={handleStartChat}
+            onOpenCreator={handleOpenCreator}
             onSelectVideo={handleOpenModalVideo}
             onDeleteVideo={handleDeleteVideo}
             onUpdateProfile={handleUpdateProfile}
             onGoToUpload={() => handleSelectTab('upload')}
+            onOpenAdmin={() => handleSelectTab('admin')}
             onLogout={handleLogout}
           />
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Full-Screen Video Player Modal */}
       <AnimatePresence>
@@ -639,7 +1106,7 @@ export default function App() {
               currentUserId={state.currentUserId}
               likedVideoIds={state.likedVideoIds}
               followedCreatorIds={state.followedCreatorIds}
-              isMuted={isMuted}
+              isMuted={isMuted || Boolean(callState.activeCall)}
               initialVideoId={modalFeed.initialVideoId}
               modalTitle={modalFeed.title}
               onCloseModal={() => setModalFeed(null)}
@@ -660,17 +1127,41 @@ export default function App() {
       <CommentsDrawer
         video={commentsVideo}
         currentUser={currentUser}
+        isAdmin={state.isAdmin}
         onClose={() => setCommentsVideoId(null)}
         onAddComment={handleAddComment}
         onToggleCommentLike={handleToggleCommentLike}
+        onDeleteComment={handleDeleteComment}
       />
 
-      {/* Share Sheet */}
+      {/* Share Sheet with In-Chat Video Sending */}
       <ShareSheet
         video={shareVideo}
         creator={shareCreator}
+        peopleToShareWith={otherRegisteredCreators}
         onClose={() => setShareVideoId(null)}
         onShareRecorded={handleShareRecorded}
+        onSendVideoToChat={handleSendVideoToChat}
+      />
+
+      {/* Live WebRTC Audio & Video Call Overlay */}
+      <CallOverlay
+        call={callState.activeCall}
+        localStream={callState.localStream}
+        remoteStream={callState.remoteStream}
+        isMicMuted={callState.isMicMuted}
+        isCameraOff={callState.isCameraOff}
+        isSpeakerMuted={callState.isSpeakerMuted}
+        isFrontCamera={callState.isFrontCamera}
+        remoteAudioMuted={callState.remoteAudioMuted}
+        remoteVideoOff={callState.remoteVideoOff}
+        onAccept={callState.acceptCall}
+        onReject={callState.rejectCall}
+        onEnd={() => callState.endCall('ended')}
+        onToggleMic={callState.toggleMic}
+        onToggleCamera={callState.toggleCamera}
+        onSwitchCamera={callState.switchCamera}
+        onToggleSpeaker={callState.toggleSpeaker}
       />
 
       {/* Subtle Floating Toast Feedback */}
@@ -683,7 +1174,7 @@ export default function App() {
             transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="pointer-events-none fixed left-1/2 top-5 z-[60] -translate-x-1/2 rounded-xl border border-zinc-800 bg-zinc-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md"
+            className="pointer-events-none fixed left-1/2 top-5 z-[80] -translate-x-1/2 rounded-xl border border-zinc-800 bg-zinc-900/95 px-4 py-2.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md"
           >
             {toastMessage}
           </motion.div>

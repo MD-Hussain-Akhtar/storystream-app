@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Heart, SendHorizontal, X } from 'lucide-react';
+import { Heart, SendHorizontal, Trash2, X } from 'lucide-react';
 import { Creator, VideoItem } from '../types';
 import { formatCompactNumber, formatRelativeTime } from '../lib/format';
 import { Avatar } from './Avatar';
@@ -8,17 +8,21 @@ import { Avatar } from './Avatar';
 interface CommentsDrawerProps {
   video: VideoItem | null;
   currentUser: Creator;
+  isAdmin: boolean;
   onClose: () => void;
   onAddComment: (videoId: string, text: string) => void;
   onToggleCommentLike: (videoId: string, commentId: string) => void;
+  onDeleteComment: (videoId: string, commentId: string) => void;
 }
 
 export function CommentsDrawer({
   video,
   currentUser,
+  isAdmin,
   onClose,
   onAddComment,
   onToggleCommentLike,
+  onDeleteComment,
 }: CommentsDrawerProps) {
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -97,42 +101,63 @@ export function CommentsDrawer({
                 <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                   <p className="text-sm font-semibold text-zinc-200">No comments yet</p>
                   <p className="mt-1 text-xs text-zinc-500">
-                    Start the conversation on this clip.
+                    Start the conversation on this video.
                   </p>
                 </div>
               ) : (
-                video.comments.map((comment) => (
-                  <div key={comment.id} className="flex items-start gap-3">
-                    <Avatar src={comment.authorAvatar} alt={comment.authorName} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-xs text-zinc-400">
-                        <span className="truncate font-semibold text-zinc-200">
-                          @{comment.authorHandle}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="shrink-0">{formatRelativeTime(comment.createdAt)}</span>
+                video.comments.map((comment) => {
+                  const canDelete =
+                    isAdmin ||
+                    comment.authorId === currentUser.id ||
+                    video.creatorId === currentUser.id;
+
+                  return (
+                    <div key={comment.id} className="flex items-start gap-3">
+                      <Avatar src={comment.authorAvatar} alt={comment.authorName} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 text-xs text-zinc-400">
+                          <span className="truncate font-semibold text-zinc-200">
+                            @{comment.authorHandle}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="shrink-0">{formatRelativeTime(comment.createdAt)}</span>
+                        </div>
+                        <p className="mt-1 break-words text-sm leading-relaxed text-zinc-100">
+                          {comment.text}
+                        </p>
                       </div>
-                      <p className="mt-1 break-words text-sm leading-relaxed text-zinc-100">
-                        {comment.text}
-                      </p>
+
+                      <div className="flex items-center gap-1">
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteComment(video.id, comment.id)}
+                            aria-label="Delete comment"
+                            title={isAdmin ? 'Remove comment (Admin)' : 'Delete comment'}
+                            className="flex h-9 w-8 items-center justify-center rounded-lg text-zinc-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onToggleCommentLike(video.id, comment.id)}
+                          aria-label={comment.isLiked ? 'Unlike comment' : 'Like comment'}
+                          className="flex min-h-[40px] min-w-[36px] flex-col items-center justify-center gap-0.5 text-zinc-400 transition-colors hover:text-white"
+                        >
+                          <Heart
+                            className={`h-4 w-4 ${
+                              comment.isLiked ? 'fill-[#ff2e63] text-[#ff2e63]' : ''
+                            }`}
+                          />
+                          <span className="text-[11px] tabular-nums">
+                            {formatCompactNumber(comment.likes)}
+                          </span>
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onToggleCommentLike(video.id, comment.id)}
-                      aria-label={comment.isLiked ? 'Unlike comment' : 'Like comment'}
-                      className="flex min-h-[40px] min-w-[36px] flex-col items-center justify-center gap-0.5 text-zinc-400 transition-colors hover:text-white"
-                    >
-                      <Heart
-                        className={`h-4 w-4 ${
-                          comment.isLiked ? 'fill-[#ff2e63] text-[#ff2e63]' : ''
-                        }`}
-                      />
-                      <span className="text-[11px] tabular-nums">
-                        {formatCompactNumber(comment.likes)}
-                      </span>
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               )}
               <div ref={listEndRef} />
             </div>

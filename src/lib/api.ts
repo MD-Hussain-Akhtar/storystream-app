@@ -1,8 +1,16 @@
-import { AppStatePayload } from '../types';
+import { AdminOverviewPayload, AppStatePayload, ChatMessage } from '../types';
 
 export interface AuthResponse {
   token: string;
   state: AppStatePayload;
+}
+
+export interface VerificationRequestResponse {
+  verificationId: string;
+  email: string;
+  emailSent: boolean;
+  smtpConfigured: boolean;
+  previewCode?: string;
 }
 
 async function parseResponse<T>(res: Response): Promise<T> {
@@ -13,18 +21,41 @@ async function parseResponse<T>(res: Response): Promise<T> {
   return data;
 }
 
-export async function fetchAuthMeta(): Promise<{ hasAccounts: boolean }> {
+export async function fetchAuthMeta(): Promise<{ hasAccounts: boolean; smtpConfigured: boolean }> {
   const res = await fetch('/api/auth/meta');
-  return parseResponse<{ hasAccounts: boolean }>(res);
+  return parseResponse<{ hasAccounts: boolean; smtpConfigured: boolean }>(res);
 }
 
-export async function signUpAccount(payload: {
+export async function requestSignupVerification(payload: {
   displayName: string;
   handle: string;
   email: string;
   password: string;
+}): Promise<VerificationRequestResponse> {
+  const res = await fetch('/api/auth/request-verification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<VerificationRequestResponse>(res);
+}
+
+export async function resendSignupVerification(
+  verificationId: string,
+): Promise<VerificationRequestResponse> {
+  const res = await fetch('/api/auth/resend-verification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ verificationId }),
+  });
+  return parseResponse<VerificationRequestResponse>(res);
+}
+
+export async function verifySignupCode(payload: {
+  verificationId: string;
+  code: string;
 }): Promise<AuthResponse> {
-  const res = await fetch('/api/auth/signup', {
+  const res = await fetch('/api/auth/verify-signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -49,6 +80,13 @@ export async function logoutAccount(token: string): Promise<void> {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   }).catch(() => {});
+}
+
+export async function fetchAppState(token: string): Promise<AppStatePayload> {
+  const res = await fetch('/api/state', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseResponse<AppStatePayload>(res);
 }
 
 export async function uploadVideoMedia(token: string, blob: Blob): Promise<{ mediaId: string }> {
@@ -129,6 +167,21 @@ export async function addVideoComment(
   return parseResponse<{ state: AppStatePayload }>(res);
 }
 
+export async function deleteVideoComment(
+  token: string,
+  videoId: string,
+  commentId: string,
+): Promise<{ state: AppStatePayload }> {
+  const res = await fetch(
+    `/api/videos/${encodeURIComponent(videoId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  return parseResponse<{ state: AppStatePayload }>(res);
+}
+
 export async function toggleCommentLikeApi(
   token: string,
   videoId: string,
@@ -166,6 +219,28 @@ export async function toggleCreatorFollow(
   return parseResponse<{ state: AppStatePayload; isFollowing: boolean }>(res);
 }
 
+export async function sendDirectMessage(
+  token: string,
+  payload: { recipientId: string; text: string; sharedVideoId?: string },
+): Promise<{ message: ChatMessage }> {
+  const res = await fetch('/api/messages', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<{ message: ChatMessage }>(res);
+}
+
+export async function markConversationRead(token: string, partnerId: string): Promise<void> {
+  await fetch(`/api/messages/${encodeURIComponent(partnerId)}/read`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => {});
+}
+
 export async function updateUserProfile(
   token: string,
   updates: { displayName: string; handle: string; bio: string; avatar?: string },
@@ -189,7 +264,80 @@ export async function markActivitiesRead(token: string): Promise<{ state: AppSta
   return parseResponse<{ state: AppStatePayload }>(res);
 }
 
-// Memory-only authenticated video object URL cache so <video> streams securely via Bearer auth
+// --- Super Admin APIs ---
+
+export async function fetchAdminOverview(token: string): Promise<AdminOverviewPayload> {
+  const res = await fetch('/api/admin/overview', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseResponse<AdminOverviewPayload>(res);
+}
+
+export async function adminToggleBlockUser(
+  token: string,
+  userId: string,
+  blocked: boolean,
+): Promise<{ overview: AdminOverviewPayload; state: AppStatePayload }> {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/block`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ blocked }),
+  });
+  return parseResponse<{ overview: AdminOverviewPayload; state: AppStatePayload }>(res);
+}
+
+export async function adminDeleteUser(
+  token: string,
+  userId: string,
+): Promise<{ overview: AdminOverviewPayload; state: AppStatePayload }> {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseResponse<{ overview: AdminOverviewPayload; state: AppStatePayload }>(res);
+}
+
+export async function adminDeleteVideo(
+  token: string,
+  videoId: string,
+): Promise<{ overview: AdminOverviewPayload; state: AppStatePayload }> {
+  const res = await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseResponse<{ overview: AdminOverviewPayload; state: AppStatePayload }>(res);
+}
+
+export async function adminDeleteComment(
+  token: string,
+  videoId: string,
+  commentId: string,
+): Promise<{ overview: AdminOverviewPayload; state: AppStatePayload }> {
+  const res = await fetch(
+    `/api/admin/videos/${encodeURIComponent(videoId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  return parseResponse<{ overview: AdminOverviewPayload; state: AppStatePayload }>(res);
+}
+
+export async function adminDeleteMessage(
+  token: string,
+  messageId: string,
+): Promise<{ overview: AdminOverviewPayload; state: AppStatePayload }> {
+  const res = await fetch(`/api/admin/messages/${encodeURIComponent(messageId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return parseResponse<{ overview: AdminOverviewPayload; state: AppStatePayload }>(res);
+}
+
+// Memory-only authenticated video object URL cache
 const videoBlobUrlCache = new Map<string, string>();
 
 export async function fetchAuthenticatedVideoUrl(token: string, videoUrl: string): Promise<string> {
