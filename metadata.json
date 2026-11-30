@@ -1,0 +1,6 @@
+{
+  "name": "Velo",
+  "description": "Modern dark-mode short-video mobile web and Android-ready application with vertical snap-scrolling feed, interactive overlays, video creation, discovery, and creator profiles.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
