@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BadgeCheck, Heart, MessageCircle, SendHorizontal, Trash2 } from 'lucide-react';
+import { BadgeCheck, Film, Heart, MessageCircle, SendHorizontal, Trash2 } from 'lucide-react';
 import {
   ActivityItem,
   AppStatePayload,
@@ -23,6 +23,7 @@ import {
   markActivitiesRead,
   markConversationRead,
   recordVideoShare,
+  restorePersistentSession,
   sendDirectMessage,
   toggleCommentLikeApi,
   toggleCreatorFollow,
@@ -30,10 +31,12 @@ import {
   updateUserProfile,
   uploadVideoMedia,
 } from './lib/api';
+import { clearSessionMeta, loadSessionMeta, saveSessionMeta } from './lib/sessionStorage';
 import { formatCompactNumber, formatRelativeTime } from './lib/format';
 import { AuthScreen } from './components/AuthScreen';
-import { Navigation } from './components/Navigation';
+import { MobileTopHeader, Navigation } from './components/Navigation';
 import { FeedView } from './components/FeedView';
+import { MobileHomeFeed } from './components/MobileHomeFeed';
 import { DiscoverView } from './components/DiscoverView';
 import { UploadView, PublishVideoPayload } from './components/UploadView';
 import { InboxView } from './components/InboxView';
@@ -53,9 +56,12 @@ interface ModalFeedState {
 }
 
 export default function App() {
-  // Strict memory-only authentication state: unauthenticated loads AuthScreen exclusively
+  // Persistent session restoration state (checks saved session before showing AuthScreen)
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [state, setState] = useState<AppStatePayload | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [savedSessionHint] = useState(() => loadSessionMeta());
 
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('forYou');
@@ -80,14 +86,57 @@ export default function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Clear any legacy dummy state from localStorage on boot
+  // Automatic session restoration on app launch & reload
   useEffect(() => {
+    let cancelled = false;
+
     try {
       window.localStorage.removeItem('velo_app_state_v1');
     } catch {
       // Ignore storage access restrictions
     }
-  }, []);
+
+    const restore = async () => {
+      const result = await restorePersistentSession();
+      if (cancelled) return;
+
+      if (result.status === 'authenticated') {
+        const { auth } = result;
+        const user = auth.state.creators[auth.state.currentUserId];
+        if (auth.session) {
+          saveSessionMeta(auth.session);
+        } else if (user) {
+          saveSessionMeta({
+            userId: user.id,
+            email: savedSessionHint?.email ?? '',
+            role: auth.state.isAdmin ? 'admin' : 'user',
+            handle: user.handle,
+            displayName: user.displayName,
+          });
+        }
+        setAuthToken(auth.token);
+        setState(auth.state);
+        setSessionNotice(null);
+        // Open Admin Dashboard automatically for Super Admin, Home feed for regular users
+        setActiveTab(auth.state.isAdmin ? 'admin' : 'home');
+      } else if (result.status === 'revoked') {
+        clearSessionMeta();
+        clearAuthenticatedVideoCache();
+        setAuthToken(null);
+        setState(null);
+        setSessionNotice(result.reason);
+      } else {
+        clearSessionMeta();
+      }
+
+      setIsCheckingSession(false);
+    };
+
+    restore();
+    return () => {
+      cancelled = true;
+    };
+  }, [savedSessionHint]);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -239,9 +288,11 @@ export default function App() {
             closedByEffect = true;
             ws.close();
             resetCallStateRef.current();
+            clearSessionMeta();
             clearAuthenticatedVideoCache();
             setAuthToken(null);
             setState(null);
+            setSessionNotice(reason);
             setLiveAuditEntries([]);
             setViewingCreatorId(null);
             setActiveChatPartnerId(null);
@@ -329,10 +380,32 @@ export default function App() {
         reconnectTimer = window.setTimeout(() => {
           fetchAppState(authToken)
             .then((fresh) => {
-              if (!closedByEffect) setState(fresh);
+              if (!closedByEffect) {
+                setState(fresh);
+                connect();
+              }
             })
-            .catch(() => {});
-          connect();
+            .catch(async () => {
+              if (closedByEffect) return;
+              const restored = await restorePersistentSession();
+              if (closedByEffect) return;
+              if (restored.status === 'authenticated') {
+                setAuthToken(restored.auth.token);
+                setState(restored.auth.state);
+                if (restored.auth.session) {
+                  saveSessionMeta(restored.auth.session);
+                }
+              } else if (restored.status === 'revoked') {
+                clearSessionMeta();
+                clearAuthenticatedVideoCache();
+                setAuthToken(null);
+                setState(null);
+                setSessionNotice(restored.reason);
+                showToast(restored.reason);
+              } else {
+                connect();
+              }
+            });
         }, 2500);
       };
     };
@@ -350,8 +423,23 @@ export default function App() {
   }, [authToken, showToast]);
 
   const handleAuthenticated = useCallback((auth: AuthResponse) => {
+    if (auth.session) {
+      saveSessionMeta(auth.session);
+    } else {
+      const user = auth.state.creators[auth.state.currentUserId];
+      if (user) {
+        saveSessionMeta({
+          userId: user.id,
+          email: '',
+          role: auth.state.isAdmin ? 'admin' : 'user',
+          handle: user.handle,
+          displayName: user.displayName,
+        });
+      }
+    }
     setAuthToken(auth.token);
     setState(auth.state);
+    setSessionNotice(null);
     setLiveAuditEntries([]);
     // Automatically open Admin Dashboard when logging in with the Super Admin Gmail account
     setActiveTab(auth.state.isAdmin ? 'admin' : 'home');
@@ -364,16 +452,16 @@ export default function App() {
 
   const handleLogout = useCallback(async () => {
     resetCallStateRef.current();
-    if (authToken) {
-      await logoutAccount(authToken);
-    }
+    await logoutAccount(authToken);
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
     }
+    clearSessionMeta();
     clearAuthenticatedVideoCache();
     setAuthToken(null);
     setState(null);
+    setSessionNotice(null);
     setLiveAuditEntries([]);
     setViewingCreatorId(null);
     setActiveChatPartnerId(null);
@@ -388,16 +476,53 @@ export default function App() {
       const msg = err instanceof Error ? err.message : fallbackMessage;
       const lower = msg.toLowerCase();
       if (
-        lower.includes('session expired') ||
-        lower.includes('authentication required') ||
         lower.includes('blocked by an administrator') ||
         lower.includes('account no longer exists')
       ) {
+        clearSessionMeta();
         clearAuthenticatedVideoCache();
         setAuthToken(null);
         setState(null);
+        setSessionNotice(msg);
         setLiveAuditEntries([]);
         showToast(msg);
+        return;
+      }
+      if (lower.includes('session expired') || lower.includes('authentication required')) {
+        // Attempt silent re-authentication via persistent session cookie before signing out
+        restorePersistentSession()
+          .then((result) => {
+            if (result.status === 'authenticated') {
+              setAuthToken(result.auth.token);
+              setState(result.auth.state);
+              if (result.auth.session) {
+                saveSessionMeta(result.auth.session);
+              }
+              showToast('Connection refreshed. Please retry your action.');
+              return;
+            }
+            clearSessionMeta();
+            clearAuthenticatedVideoCache();
+            setAuthToken(null);
+            setState(null);
+            if (result.status === 'revoked') {
+              setSessionNotice(result.reason);
+              showToast(result.reason);
+            } else {
+              setSessionNotice(msg);
+              showToast(msg);
+            }
+            setLiveAuditEntries([]);
+          })
+          .catch(() => {
+            clearSessionMeta();
+            clearAuthenticatedVideoCache();
+            setAuthToken(null);
+            setState(null);
+            setSessionNotice(msg);
+            setLiveAuditEntries([]);
+            showToast(msg);
+          });
         return;
       }
       showToast(msg);
@@ -685,13 +810,39 @@ export default function App() {
     }
   }, [authToken, handleApiError]);
 
+  // Smooth Dark-Mode Splash Screen while verifying persistent saved session
+  if (isCheckingSession) {
+    return (
+      <div className="flex min-h-[100dvh] w-full flex-col items-center justify-center bg-[#18191a] px-6 text-[#e4e6eb] lg:bg-zinc-950">
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#242526] ring-1 ring-[#3e4042] shadow-[0_0_40px_rgba(46,137,255,0.22)]">
+            <Film className="h-8 w-8 animate-pulse text-[#2e89ff]" />
+          </div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">Velo</h1>
+          <p className="mt-2 text-xs font-medium text-[#b0b3b8]">
+            {savedSessionHint
+              ? `Signing back in as @${savedSessionHint.handle || savedSessionHint.displayName}...`
+              : 'Loading your workspace...'}
+          </p>
+          <div className="mt-5 h-1 w-32 overflow-hidden rounded-full bg-[#3a3b3c]">
+            <div className="h-full w-1/2 animate-[pulse_1.2s_ease-in-out_infinite] rounded-full bg-[#2e89ff]" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Strict Authentication Gate: show ONLY the Sign Up / Login screen when not logged in
   if (!authToken || !state || !currentUser) {
     return (
-      <div className="flex min-h-[100dvh] w-full flex-col bg-zinc-950 text-zinc-50">
+      <div className="flex min-h-[100dvh] w-full flex-col bg-[#18191a] text-zinc-50 lg:bg-zinc-950">
         <WebDownloadBanner onToast={showToast} />
         <div className="flex-1">
-          <AuthScreen onAuthenticated={handleAuthenticated} />
+          <AuthScreen
+            onAuthenticated={handleAuthenticated}
+            sessionNotice={sessionNotice}
+            onDismissNotice={() => setSessionNotice(null)}
+          />
         </div>
       </div>
     );
@@ -760,12 +911,21 @@ export default function App() {
   const viewedCreator = viewingCreatorId ? state.creators[viewingCreatorId] ?? null : null;
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-zinc-950 text-zinc-50">
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#18191a] text-[#e4e6eb] lg:bg-zinc-950 lg:text-zinc-50">
       {/* Top Download App Option (visible only when opened in web browser) */}
       <WebDownloadBanner onToast={showToast} />
 
+      {/* Facebook-Style Mobile Top Brand Bar & Icon Tab Strip */}
+      <MobileTopHeader
+        activeTab={viewingCreatorId ? 'discover' : activeTab}
+        unreadInboxCount={unreadInboxCount}
+        currentUser={currentUser}
+        isAdmin={state.isAdmin}
+        onSelectTab={handleSelectTab}
+      />
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Responsive Left Rail (Desktop) & Fixed Bottom Bar (Mobile) */}
+        {/* Desktop Left Rail Navigation */}
         <Navigation
           activeTab={viewingCreatorId ? 'discover' : activeTab}
           unreadInboxCount={unreadInboxCount}
@@ -801,7 +961,48 @@ export default function App() {
           />
         ) : activeTab === 'home' ? (
           <div className="flex h-full w-full">
-            <div className="flex-1 overflow-hidden">
+            {/* Mobile Facebook-Style Social Video Feed */}
+            <div className="h-full w-full lg:hidden">
+              <MobileHomeFeed
+                authToken={authToken}
+                currentUser={currentUser}
+                videos={feedVideos}
+                creators={state.creators}
+                likedVideoIds={state.likedVideoIds}
+                followedCreatorIds={state.followedCreatorIds}
+                onlineUserIds={state.onlineUserIds}
+                isMuted={isMuted || Boolean(callState.activeCall)}
+                feedFilter={feedFilter}
+                onFeedFilterChange={setFeedFilter}
+                onToggleMute={() => setIsMuted((m) => !m)}
+                onToggleLike={handleToggleLike}
+                onToggleFollow={handleToggleFollow}
+                onOpenComments={(id) => setCommentsVideoId(id)}
+                onOpenShare={(id) => setShareVideoId(id)}
+                onOpenCreator={handleOpenCreator}
+                onHashtagClick={handleHashtagClick}
+                onGoToUpload={() => handleSelectTab('upload')}
+                onOpenReelsModal={(videoId) =>
+                  handleOpenModalVideo(
+                    videoId,
+                    feedVideos,
+                    feedFilter === 'following' ? 'Following Reels' : 'Reels',
+                  )
+                }
+                onSwitchToReels={() => {
+                  if (feedVideos[0]) {
+                    handleOpenModalVideo(
+                      feedVideos[0].id,
+                      feedVideos,
+                      feedFilter === 'following' ? 'Following Reels' : 'Reels',
+                    );
+                  }
+                }}
+              />
+            </div>
+
+            {/* Desktop Full-Screen Vertical Reels Feed */}
+            <div className="hidden flex-1 overflow-hidden lg:block">
               <FeedView
                 authToken={authToken}
                 videos={feedVideos}

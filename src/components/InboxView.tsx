@@ -213,22 +213,22 @@ export function InboxView({
   const isPartnerTyping = activePartner ? typingPartnerIds.includes(activePartner.id) : false;
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-zinc-950 pb-16 lg:pb-0">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#18191a] text-[#e4e6eb] lg:bg-zinc-950">
       {/* Top Bar */}
-      <header className="shrink-0 border-b border-zinc-900 bg-zinc-950/95 px-4 pb-3 pt-4 pt-safe sm:px-6">
+      <header className="shrink-0 border-b border-[#3e4042]/60 bg-[#242526] px-4 py-2.5 sm:px-6 lg:bg-zinc-950/95">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSection('messages')}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
                 section === 'messages'
-                  ? 'bg-zinc-900 text-white ring-1 ring-zinc-800'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#2e89ff]/20 text-[#2e89ff]'
+                  : 'text-[#b0b3b8] hover:text-white'
               }`}
             >
-              <MessageCircle className="h-4 w-4 text-[#00f2ea]" />
-              <span>Messages</span>
+              <MessageCircle className="h-4 w-4" />
+              <span>Chats</span>
               {unreadMessagesTotal > 0 && (
                 <span className="rounded-full bg-[#ff2e63] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
                   {unreadMessagesTotal}
@@ -242,14 +242,14 @@ export function InboxView({
                 setSection('activity');
                 onSelectChatPartner(null);
               }}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
                 section === 'activity'
-                  ? 'bg-zinc-900 text-white ring-1 ring-zinc-800'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#2e89ff]/20 text-[#2e89ff]'
+                  : 'text-[#b0b3b8] hover:text-white'
               }`}
             >
-              <Bell className="h-4 w-4 text-[#ff2e63]" />
-              <span>Activity</span>
+              <Bell className="h-4 w-4" />
+              <span>Alerts</span>
               {unreadActivityCount > 0 && (
                 <span className="rounded-full bg-[#ff2e63] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white">
                   {unreadActivityCount}
@@ -262,7 +262,7 @@ export function InboxView({
             <button
               type="button"
               onClick={() => setShowNewChatPicker(true)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#ff2e63] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#ff4274]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#2e89ff] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#3b93ff]"
             >
               <Plus className="h-4 w-4" />
               <span>New Chat</span>
@@ -272,9 +272,9 @@ export function InboxView({
               <button
                 type="button"
                 onClick={onMarkAllActivitiesRead}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#3a3b3c] px-3.5 py-1.5 text-xs font-semibold text-[#e4e6eb] hover:bg-[#4e4f50]"
               >
-                <CheckCheck className="h-4 w-4 text-[#00f2ea]" />
+                <CheckCheck className="h-4 w-4 text-[#2e89ff]" />
                 <span>Mark all read</span>
               </button>
             )

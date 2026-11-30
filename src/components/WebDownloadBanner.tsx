@@ -45,32 +45,32 @@ export function WebDownloadBanner({ onToast }: WebDownloadBannerProps) {
         <div
           role="region"
           aria-label="Download Velo app"
-          className="z-50 flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-950/95 px-3 py-2 pt-safe backdrop-blur-md sm:px-5"
+          className="z-50 flex shrink-0 items-center justify-between gap-2.5 border-b border-[#3e4042]/70 bg-[#1c1e21] px-3 py-1.5 pt-safe sm:px-5"
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-900 ring-1 ring-zinc-800">
-              <span className="h-3.5 w-3.5 rounded-sm bg-gradient-to-tr from-[#ff2e63] to-[#00f2ea]" />
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#242526] ring-1 ring-[#3e4042]">
+              <span className="h-3 w-3 rounded-sm bg-gradient-to-tr from-[#2e89ff] to-[#00f2ea]" />
             </span>
             <div className="min-w-0">
-              <p className="truncate font-display text-xs font-bold text-white sm:text-sm">
-                Velo App
+              <p className="truncate font-display text-xs font-bold text-[#e4e6eb]">
+                Get Velo App
               </p>
-              <p className="truncate text-[11px] text-zinc-400">
+              <p className="truncate text-[11px] text-[#b0b3b8]">
                 {isIOS
-                  ? 'Add to your iPhone Home Screen'
+                  ? 'Add to iPhone Home Screen'
                   : isAndroid
-                    ? 'Install for faster video & calls'
-                    : 'Download app on your device'}
+                    ? 'Faster video, chat & calls'
+                    : 'Install on your device'}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={handleDownloadClick}
               disabled={installing}
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#ff2e63] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#ff4274] active:scale-[0.98] disabled:opacity-60"
+              className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2e89ff] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#3b93ff] active:scale-[0.98] disabled:opacity-60"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{installing ? 'Installing...' : 'Download'}</span>
@@ -80,7 +80,7 @@ export function WebDownloadBanner({ onToast }: WebDownloadBannerProps) {
               type="button"
               onClick={() => setDismissed(true)}
               aria-label="Dismiss download bar"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#b0b3b8] transition-colors hover:bg-[#3a3b3c] hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>

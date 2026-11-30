@@ -133,6 +133,14 @@ interface StoredAuditLog {
   createdAt: number;
 }
 
+interface StoredPersistentSession {
+  tokenHash: string;
+  userId: string;
+  expiresAt: number;
+  createdAt: number;
+  revokedReason?: 'blocked' | 'deleted';
+}
+
 interface DatabaseSchema {
   users: Record<string, StoredUser>;
   videos: StoredVideo[];
@@ -141,6 +149,7 @@ interface DatabaseSchema {
   activitiesByUser: Record<string, StoredActivity[]>;
   messages: StoredChatMessage[];
   auditLogs: StoredAuditLog[];
+  sessions: StoredPersistentSession[];
 }
 
 interface AuthenticatedRequest extends Request {
@@ -206,6 +215,7 @@ function createEmptyDb(): DatabaseSchema {
     activitiesByUser: {},
     messages: [],
     auditLogs: [],
+    sessions: [],
   };
 }
 
@@ -216,6 +226,17 @@ function loadDb(): DatabaseSchema {
     }
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
+    const now = Date.now();
+    const loadedSessions = Array.isArray(parsed.sessions)
+      ? parsed.sessions.filter(
+          (s) =>
+            s &&
+            typeof s.tokenHash === 'string' &&
+            typeof s.userId === 'string' &&
+            typeof s.expiresAt === 'number' &&
+            s.expiresAt > now,
+        )
+      : [];
     return {
       users: parsed.users && typeof parsed.users === 'object' ? parsed.users : {},
       videos: Array.isArray(parsed.videos) ? parsed.videos : [],
@@ -231,6 +252,7 @@ function loadDb(): DatabaseSchema {
           : {},
       messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      sessions: loadedSessions,
     };
   } catch {
     return createEmptyDb();
@@ -245,8 +267,10 @@ function persistDb(): void {
   fs.renameSync(tmpFile, DB_FILE);
 }
 
-// Server-side in-memory stores
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+// Server-side session & transient stores
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_NAME = 'velo_sid';
+const SESSION_COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const sessions = new Map<string, { userId: string; expiresAt: number }>();
 const pendingUploads = new Map<string, PendingUpload>();
@@ -364,12 +388,28 @@ function endActiveCallForUser(userId: string, reason: string): void {
   }
 }
 
-function revokeUserSessionsAndSockets(userId: string, reason: string, closeCode = 4003): void {
+function revokeUserSessionsAndSockets(
+  userId: string,
+  reason: string,
+  closeCode = 4003,
+  revokeTag?: 'blocked' | 'deleted',
+): void {
   endActiveCallForUser(userId, 'disconnected');
   for (const [token, session] of sessions.entries()) {
     if (session.userId === userId) {
       sessions.delete(token);
     }
+  }
+  if (revokeTag) {
+    // Mark persistent sessions as revoked so auto-login shows the exact blocked/deleted message
+    const tombstoneExpiry = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    db.sessions = db.sessions.map((s) =>
+      s.userId === userId
+        ? { ...s, revokedReason: revokeTag, expiresAt: Math.min(s.expiresAt, tombstoneExpiry) }
+        : s,
+    );
+  } else {
+    db.sessions = db.sessions.filter((s) => s.userId !== userId);
   }
   const sockets = userSockets.get(userId);
   if (sockets) {
@@ -411,10 +451,106 @@ function verifySecret(secret: string, salt: string, expectedHash: string): boole
   return crypto.timingSafeEqual(derived, expected);
 }
 
+function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const parsed: Record<string, string> = {};
+  if (!header) return parsed;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        parsed[key] = decodeURIComponent(val);
+      } catch {
+        parsed[key] = val;
+      }
+    }
+  }
+  return parsed;
+}
+
+function setPersistentSessionCookie(res: Response, cookieToken: string): void {
+  const cookieStr = `${SESSION_COOKIE_NAME}=${encodeURIComponent(cookieToken)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`;
+  res.append('Set-Cookie', cookieStr);
+}
+
+function clearPersistentSessionCookie(res: Response): void {
+  const cookieStr = `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`;
+  res.append('Set-Cookie', cookieStr);
+}
+
+function verifyCookieRequestOrigin(req: Request): boolean {
+  const xRequestedWith = String(req.headers['x-requested-with'] || '');
+  if (xRequestedWith !== 'VeloApp') {
+    return false;
+  }
+  const originHeader = req.headers.origin;
+  if (!originHeader) return true;
+  try {
+    const originHost = new URL(originHeader).host.toLowerCase();
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const directHost = String(req.headers.host || '').trim().toLowerCase();
+    return originHost === forwardedHost || originHost === directHost;
+  } catch {
+    return false;
+  }
+}
+
+function buildSessionSummary(user: StoredUser) {
+  return {
+    userId: user.id,
+    email: user.email,
+    role: isSuperAdminUser(user) ? ('admin' as const) : ('user' as const),
+    handle: user.handle,
+    displayName: user.displayName,
+  };
+}
+
 function createSession(userId: string): string {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { userId, expiresAt: Date.now() + SESSION_TTL_MS });
   return token;
+}
+
+function issuePersistentSession(userId: string, res: Response): string {
+  const now = Date.now();
+  const cookieToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(cookieToken);
+
+  // Prune expired sessions and cap active persistent sessions per user
+  const activeForUser = db.sessions.filter(
+    (s) => s.userId === userId && !s.revokedReason && s.expiresAt > now,
+  );
+  const keepHashes = new Set(
+    activeForUser
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 9)
+      .map((s) => s.tokenHash),
+  );
+  db.sessions = db.sessions.filter(
+    (s) =>
+      s.expiresAt > now &&
+      (s.userId !== userId || Boolean(s.revokedReason) || keepHashes.has(s.tokenHash)),
+  );
+
+  db.sessions.push({
+    tokenHash,
+    userId,
+    createdAt: now,
+    expiresAt: now + SESSION_TTL_MS,
+  });
+  persistDb();
+  setPersistentSessionCookie(res, cookieToken);
+  return createSession(userId);
 }
 
 function getConversationId(userA: string, userB: string): string {
@@ -1225,9 +1361,10 @@ async function startServer() {
 
     broadcastToAllAuthenticated('creator:joined', { creator: toPublicCreator(newUser) });
 
-    const token = createSession(userId);
+    const token = issuePersistentSession(userId, res);
     res.status(201).json({
       token,
+      session: buildSessionSummary(newUser),
       state: buildStatePayload(userId),
     });
   });
@@ -1267,17 +1404,132 @@ async function startServer() {
     });
     persistDb();
 
-    const token = createSession(user.id);
+    const token = issuePersistentSession(user.id, res);
     res.json({
       token,
+      session: buildSessionSummary(user),
       state: buildStatePayload(user.id),
     });
   });
 
-  app.post('/api/auth/logout', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-    if (req.authToken) {
-      sessions.delete(req.authToken);
+  app.get('/api/auth/session', (req: Request, res: Response) => {
+    if (!verifyCookieRequestOrigin(req)) {
+      res.status(403).json({ error: 'Forbidden session origin.' });
+      return;
     }
+
+    const cookies = parseCookies(req);
+    const cookieToken = cookies[SESSION_COOKIE_NAME];
+    if (!cookieToken) {
+      res.json({ authenticated: false });
+      return;
+    }
+
+    const tokenHash = hashSessionToken(cookieToken);
+    const now = Date.now();
+    const idx = db.sessions.findIndex((s) => s.tokenHash === tokenHash);
+    if (idx < 0) {
+      clearPersistentSessionCookie(res);
+      res.json({ authenticated: false });
+      return;
+    }
+
+    const entry = db.sessions[idx];
+    if (entry.expiresAt < now) {
+      db.sessions.splice(idx, 1);
+      persistDb();
+      clearPersistentSessionCookie(res);
+      res.json({ authenticated: false });
+      return;
+    }
+
+    if (entry.revokedReason === 'blocked') {
+      db.sessions.splice(idx, 1);
+      persistDb();
+      clearPersistentSessionCookie(res);
+      res.status(403).json({
+        authenticated: false,
+        code: 'ACCOUNT_BLOCKED',
+        error: 'Your account has been blocked by an administrator.',
+      });
+      return;
+    }
+
+    if (entry.revokedReason === 'deleted') {
+      db.sessions.splice(idx, 1);
+      persistDb();
+      clearPersistentSessionCookie(res);
+      res.status(401).json({
+        authenticated: false,
+        code: 'ACCOUNT_DELETED',
+        error: 'Your account was permanently deleted by an administrator.',
+      });
+      return;
+    }
+
+    const user = db.users[entry.userId];
+    if (!user) {
+      db.sessions.splice(idx, 1);
+      persistDb();
+      clearPersistentSessionCookie(res);
+      res.status(401).json({
+        authenticated: false,
+        code: 'ACCOUNT_DELETED',
+        error: 'Your account no longer exists. Please sign in or create a new account.',
+      });
+      return;
+    }
+
+    if (user.isBlocked) {
+      db.sessions.splice(idx, 1);
+      persistDb();
+      clearPersistentSessionCookie(res);
+      res.status(403).json({
+        authenticated: false,
+        code: 'ACCOUNT_BLOCKED',
+        error: 'Your account has been blocked by an administrator.',
+      });
+      return;
+    }
+
+    // Rolling 30-day persistence across browser reloads and reopens
+    entry.expiresAt = now + SESSION_TTL_MS;
+    persistDb();
+    setPersistentSessionCookie(res, cookieToken);
+
+    const token = createSession(user.id);
+    res.json({
+      authenticated: true,
+      token,
+      session: buildSessionSummary(user),
+      state: buildStatePayload(user.id),
+    });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    if (!verifyCookieRequestOrigin(req)) {
+      res.status(403).json({ error: 'Forbidden logout origin.' });
+      return;
+    }
+
+    const header = req.headers.authorization;
+    if (header && header.startsWith('Bearer ')) {
+      const bearerToken = header.slice('Bearer '.length).trim();
+      sessions.delete(bearerToken);
+    }
+
+    const cookies = parseCookies(req);
+    const cookieToken = cookies[SESSION_COOKIE_NAME];
+    if (cookieToken) {
+      const tokenHash = hashSessionToken(cookieToken);
+      const before = db.sessions.length;
+      db.sessions = db.sessions.filter((s) => s.tokenHash !== tokenHash);
+      if (db.sessions.length !== before) {
+        persistDb();
+      }
+    }
+
+    clearPersistentSessionCookie(res);
     res.json({ ok: true });
   });
 
@@ -1905,7 +2157,7 @@ async function startServer() {
       target.isBlocked = nextBlocked;
 
       if (nextBlocked) {
-        revokeUserSessionsAndSockets(targetId, 'Account blocked by administrator', 4003);
+        revokeUserSessionsAndSockets(targetId, 'Account blocked by administrator', 4003, 'blocked');
       }
 
       recordAudit({
@@ -1944,7 +2196,7 @@ async function startServer() {
       }
 
       // Immediately kill active sessions and sockets
-      revokeUserSessionsAndSockets(targetId, 'Account deleted by administrator', 4004);
+      revokeUserSessionsAndSockets(targetId, 'Account deleted by administrator', 4004, 'deleted');
 
       // Delete all videos uploaded by this user (files + records)
       const userVideoIds = db.videos.filter((v) => v.creatorId === targetId).map((v) => v.id);

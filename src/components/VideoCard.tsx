@@ -53,7 +53,7 @@ export function VideoCard({
   isLiked,
   isFollowed,
   isOwnVideo,
-  bottomOffsetClass = 'bottom-20 lg:bottom-6',
+  bottomOffsetClass = 'bottom-5 lg:bottom-6',
   onToggleLike,
   onForceLike,
   onToggleFollow,
@@ -594,7 +594,7 @@ export function VideoCard({
         aria-valuenow={Math.round(progress)}
         tabIndex={0}
         onClick={handleScrub}
-        className="group absolute inset-x-0 bottom-16 z-30 flex h-4 cursor-pointer items-end lg:bottom-0"
+        className="group absolute inset-x-0 bottom-0 z-30 flex h-4 cursor-pointer items-end"
       >
         <div className="h-[2.5px] w-full bg-white/20 transition-all group-hover:h-1">
           <div

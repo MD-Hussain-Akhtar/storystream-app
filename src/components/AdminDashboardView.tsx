@@ -261,8 +261,8 @@ export function AdminDashboardView({
   const stats = overview?.stats;
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-y-auto bg-zinc-950 pb-24 lg:pb-10">
-      <div className="mx-auto max-w-7xl px-4 pt-5 pt-safe sm:px-6 lg:px-8 lg:pt-8">
+    <div className="h-full w-full overflow-y-auto bg-[#18191a] pb-8 lg:bg-zinc-950 lg:pb-10">
+      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 lg:pt-8">
         {/* Top Admin Header */}
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-zinc-800/90 pb-5">
           <div>

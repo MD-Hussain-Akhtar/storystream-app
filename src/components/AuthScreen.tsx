@@ -23,10 +23,16 @@ import {
 
 interface AuthScreenProps {
   onAuthenticated: (auth: AuthResponse) => void;
+  sessionNotice?: string | null;
+  onDismissNotice?: () => void;
 }
 
-export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
-  const [mode, setMode] = useState<'signup' | 'login'>('signup');
+export function AuthScreen({
+  onAuthenticated,
+  sessionNotice,
+  onDismissNotice,
+}: AuthScreenProps) {
+  const [mode, setMode] = useState<'signup' | 'login'>(sessionNotice ? 'login' : 'signup');
   const [signupStep, setSignupStep] = useState<'details' | 'verify'>('details');
 
   const [displayName, setDisplayName] = useState('');
@@ -68,6 +74,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setVerification(null);
     setOtpCode('');
     setError(null);
+    onDismissNotice?.();
   };
 
   const handleRequestVerification = async (e: React.FormEvent) => {
@@ -142,21 +149,21 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] w-full items-center justify-center overflow-y-auto bg-zinc-950 px-4 py-10 text-zinc-50">
+    <div className="relative flex min-h-full w-full items-center justify-center overflow-y-auto bg-[#18191a] px-4 py-8 text-zinc-50 lg:bg-zinc-950">
       {/* Subtle Ambient Background Accents */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#ff2e63]/10 blur-3xl" />
-        <div className="absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-[#00f2ea]/10 blur-3xl" />
+        <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-[#2e89ff]/10 blur-3xl" />
+        <div className="absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-[#ff2e63]/10 blur-3xl" />
       </div>
 
       <div className="relative z-10 w-full max-w-md">
         {/* Brand Header */}
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-900 ring-1 ring-zinc-800 shadow-[0_0_40px_rgba(255,46,99,0.16)]">
-            <Film className="h-7 w-7 text-white" />
+        <div className="mb-7 flex flex-col items-center text-center">
+          <div className="mb-3.5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#242526] ring-1 ring-[#3e4042] shadow-[0_0_36px_rgba(46,137,255,0.2)]">
+            <Film className="h-7 w-7 text-[#2e89ff]" />
           </div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight text-white">Velo</h1>
-          <p className="mt-2 max-w-xs text-sm text-zinc-400">
+          <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#e4e6eb]">Velo</h1>
+          <p className="mt-2 max-w-xs text-sm text-[#b0b3b8]">
             {mode === 'signup'
               ? signupStep === 'verify'
                 ? 'Verify your Gmail address to activate your creator account.'
@@ -166,9 +173,27 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         {/* Auth Card */}
-        <div className="rounded-3xl border border-zinc-800/90 bg-zinc-900/65 p-6 shadow-2xl backdrop-blur-xl sm:p-7">
+        <div className="rounded-2xl border border-[#3e4042]/90 bg-[#242526] p-5 shadow-2xl sm:rounded-3xl sm:p-7 lg:border-zinc-800/90 lg:bg-zinc-900/75">
+          {sessionNotice && (
+            <div
+              role="alert"
+              className="mb-5 flex items-start justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-500/12 px-4 py-3 text-xs leading-relaxed text-rose-200"
+            >
+              <span>{sessionNotice}</span>
+              {onDismissNotice && (
+                <button
+                  type="button"
+                  onClick={onDismissNotice}
+                  className="shrink-0 font-semibold text-rose-300 hover:text-white"
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+
           {signupStep === 'details' && (
-            <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-zinc-950 p-1 ring-1 ring-zinc-800/80">
+            <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-[#18191a] p-1 ring-1 ring-[#3e4042]/80 lg:bg-zinc-950">
               <button
                 type="button"
                 onClick={() => switchMode('signup')}

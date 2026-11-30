@@ -142,15 +142,15 @@ export function DiscoverView({
   ];
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-y-auto bg-zinc-950 pb-24 lg:pb-10">
-      <div className="mx-auto max-w-6xl px-4 pt-5 pt-safe sm:px-6 lg:px-8 lg:pt-8">
+    <div className="h-full w-full overflow-y-auto bg-[#18191a] pb-8 text-[#e4e6eb] lg:bg-zinc-950 lg:pb-10">
+      <div className="mx-auto max-w-6xl px-3.5 pt-4 sm:px-6 lg:px-8 lg:pt-8">
         {/* Search Header */}
-        <header className="mb-6 space-y-4">
+        <header className="mb-5 space-y-3.5">
           <div className="flex items-center justify-between">
-            <h1 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
-              Search & Connect
+            <h1 className="font-display text-xl font-bold tracking-tight text-[#e4e6eb] sm:text-2xl">
+              People & Discover
             </h1>
-            <span className="text-xs font-medium tabular-nums text-zinc-500">
+            <span className="text-xs font-medium tabular-nums text-[#b0b3b8]">
               {matchingPeople.length} {matchingPeople.length === 1 ? 'person' : 'people'} ·{' '}
               {filteredVideos.length} {filteredVideos.length === 1 ? 'video' : 'videos'}
             </span>
@@ -158,21 +158,21 @@ export function DiscoverView({
 
           {/* Search Bar */}
           <div className="relative">
-            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b3b8]" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder="Search people by name or @username, videos, or #hashtags..."
+              placeholder="Search people, @username, videos, or #hashtags..."
               aria-label="Search people and videos"
-              className="h-12 w-full rounded-2xl border border-zinc-800 bg-zinc-900/90 pl-11 pr-11 text-sm text-white placeholder:text-zinc-500 focus:border-[#00f2ea]/60 focus:outline-none"
+              className="h-11 w-full rounded-full border border-[#3e4042]/70 bg-[#242526] pl-11 pr-11 text-sm text-[#e4e6eb] placeholder:text-[#b0b3b8] focus:border-[#2e89ff] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchQueryChange('')}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#b0b3b8] hover:bg-[#3a3b3c] hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -186,10 +186,10 @@ export function DiscoverView({
                 key={tab.key}
                 type="button"
                 onClick={() => setSectionTab(tab.key)}
-                className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-4 py-1.5 text-xs font-semibold transition-colors ${
+                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
                   sectionTab === tab.key
-                    ? 'bg-white text-zinc-950'
-                    : 'bg-zinc-900 text-zinc-300 ring-1 ring-zinc-800 hover:bg-zinc-800'
+                    ? 'bg-[#2e89ff]/20 text-[#2e89ff]'
+                    : 'bg-[#3a3b3c] text-[#e4e6eb] hover:bg-[#4e4f50]'
                 }`}
               >
                 {tab.label}
@@ -202,10 +202,10 @@ export function DiscoverView({
                   key={tag}
                   type="button"
                   onClick={() => onSelectedTagChange(tag === selectedTag ? 'all' : tag)}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                     selectedTag === tag
                       ? 'bg-[#ff2e63] text-white'
-                      : 'bg-zinc-900/70 text-zinc-400 ring-1 ring-zinc-800/80 hover:text-zinc-200'
+                      : 'bg-[#242526] text-[#b0b3b8] ring-1 ring-[#3e4042] hover:text-white'
                   }`}
                 >
                   #{tag}
@@ -253,7 +253,7 @@ export function DiscoverView({
                   return (
                     <div
                       key={person.id}
-                      className="flex flex-col justify-between rounded-2xl border border-zinc-800/80 bg-zinc-900/55 p-4"
+                      className="flex flex-col justify-between rounded-2xl border border-[#3e4042]/60 bg-[#242526] p-4"
                     >
                       <button
                         type="button"
@@ -265,47 +265,47 @@ export function DiscoverView({
                           {isOnline && (
                             <span
                               title="Online now"
-                              className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-zinc-950"
+                              className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-[#31a24c] ring-2 ring-[#242526]"
                             />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="truncate font-display text-sm font-bold text-white">
+                            <span className="truncate font-display text-sm font-bold text-[#e4e6eb]">
                               {person.displayName}
                             </span>
                             {person.emailVerified && (
-                              <BadgeCheck className="h-3.5 w-3.5 shrink-0 fill-[#00f2ea] text-zinc-950" />
+                              <BadgeCheck className="h-3.5 w-3.5 shrink-0 fill-[#2e89ff] text-white" />
                             )}
                           </div>
-                          <p className="truncate text-xs text-zinc-400">@{person.handle}</p>
-                          <p className="mt-1 text-[11px] tabular-nums text-zinc-500">
+                          <p className="truncate text-xs text-[#b0b3b8]">@{person.handle}</p>
+                          <p className="mt-1 text-[11px] tabular-nums text-[#b0b3b8]">
                             {formatCompactNumber(person.followersCount)} followers · {clipCount}{' '}
                             {clipCount === 1 ? 'video' : 'videos'}
                             {isOnline ? ' · Online' : ''}
                           </p>
                           {person.bio && (
-                            <p className="mt-1.5 line-clamp-2 text-xs text-zinc-300">
+                            <p className="mt-1.5 line-clamp-2 text-xs text-[#e4e6eb]/85">
                               {person.bio}
                             </p>
                           )}
                         </div>
                       </button>
 
-                      <div className="mt-4 flex items-center gap-2">
+                      <div className="mt-3.5 flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => onToggleFollow(person.id)}
-                          className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                          className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                             isFollowing
-                              ? 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700'
-                              : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+                              ? 'bg-[#3a3b3c] text-[#e4e6eb] hover:bg-[#4e4f50]'
+                              : 'bg-[#2e89ff] text-white hover:bg-[#3b93ff]'
                           }`}
                         >
                           {isFollowing ? (
                             <>
-                              <UserCheck className="h-3.5 w-3.5 text-[#00f2ea]" />
-                              <span>{isMutual ? 'Following · Mutual' : 'Following'}</span>
+                              <UserCheck className="h-3.5 w-3.5 text-[#2e89ff]" />
+                              <span>{isMutual ? 'Following' : 'Following'}</span>
                             </>
                           ) : (
                             <>
@@ -320,9 +320,9 @@ export function DiscoverView({
                           onClick={() => onStartChat(person.id)}
                           aria-label={`Message @${person.handle}`}
                           title="Message"
-                          className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-zinc-950 px-3 py-2 text-xs font-semibold text-zinc-100 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800"
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-[#3a3b3c] px-3 py-1.5 text-xs font-semibold text-[#e4e6eb] transition-colors hover:bg-[#4e4f50]"
                         >
-                          <MessageCircle className="h-3.5 w-3.5 text-[#00f2ea]" />
+                          <MessageCircle className="h-3.5 w-3.5 text-[#2e89ff]" />
                           <span>Chat</span>
                         </button>
 
@@ -331,7 +331,7 @@ export function DiscoverView({
                           onClick={() => onStartCall(person.id, 'audio')}
                           aria-label={`Audio call @${person.handle}`}
                           title="Audio call"
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-zinc-300 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#00f2ea]"
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#3a3b3c] text-[#e4e6eb] transition-colors hover:bg-[#4e4f50] hover:text-[#2e89ff]"
                         >
                           <Phone className="h-4 w-4" />
                         </button>
@@ -341,7 +341,7 @@ export function DiscoverView({
                           onClick={() => onStartCall(person.id, 'video')}
                           aria-label={`Video call @${person.handle}`}
                           title="Video call"
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zinc-950 text-zinc-300 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#ff2e63]"
+                          className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#3a3b3c] text-[#e4e6eb] transition-colors hover:bg-[#4e4f50] hover:text-[#ff2e63]"
                         >
                           <Video className="h-4 w-4" />
                         </button>

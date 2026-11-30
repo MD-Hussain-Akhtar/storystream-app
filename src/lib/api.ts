@@ -1,9 +1,23 @@
 import { AdminOverviewPayload, AppStatePayload, ChatMessage } from '../types';
 
+export interface SessionSummary {
+  userId: string;
+  email: string;
+  role: 'admin' | 'user';
+  handle: string;
+  displayName: string;
+}
+
 export interface AuthResponse {
   token: string;
+  session?: SessionSummary;
   state: AppStatePayload;
 }
+
+export type SessionRestoreResult =
+  | { status: 'authenticated'; auth: AuthResponse }
+  | { status: 'revoked'; reason: string }
+  | { status: 'none' };
 
 export interface VerificationRequestResponse {
   verificationId: string;
@@ -57,7 +71,11 @@ export async function verifySignupCode(payload: {
 }): Promise<AuthResponse> {
   const res = await fetch('/api/auth/verify-signup', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'VeloApp',
+    },
     body: JSON.stringify(payload),
   });
   return parseResponse<AuthResponse>(res);
@@ -69,16 +87,72 @@ export async function loginAccount(payload: {
 }): Promise<AuthResponse> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'VeloApp',
+    },
     body: JSON.stringify(payload),
   });
   return parseResponse<AuthResponse>(res);
 }
 
-export async function logoutAccount(token: string): Promise<void> {
+export async function restorePersistentSession(): Promise<SessionRestoreResult> {
+  try {
+    const res = await fetch('/api/auth/session', {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'VeloApp',
+      },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      authenticated?: boolean;
+      token?: string;
+      session?: SessionSummary;
+      state?: AppStatePayload;
+      code?: string;
+      error?: string;
+    };
+
+    if (res.status === 401 || res.status === 403) {
+      if (data.code === 'ACCOUNT_BLOCKED' || data.code === 'ACCOUNT_DELETED') {
+        return {
+          status: 'revoked',
+          reason: data.error || 'Your account is no longer active. Please contact support.',
+        };
+      }
+      return { status: 'none' };
+    }
+
+    if (res.ok && data.authenticated && data.token && data.state) {
+      return {
+        status: 'authenticated',
+        auth: {
+          token: data.token,
+          session: data.session,
+          state: data.state,
+        },
+      };
+    }
+
+    return { status: 'none' };
+  } catch {
+    return { status: 'none' };
+  }
+}
+
+export async function logoutAccount(token?: string | null): Promise<void> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'VeloApp',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   await fetch('/api/auth/logout', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+    headers,
   }).catch(() => {});
 }
 

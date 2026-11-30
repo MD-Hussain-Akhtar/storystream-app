@@ -268,7 +268,7 @@ export function UploadView({ currentUser, onPublish, onCancel }: UploadViewProps
   const activeTags = parseHashtags(hashtagsRaw);
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-y-auto bg-zinc-950 pb-24 lg:pb-10">
+    <div className="h-full w-full overflow-y-auto bg-[#18191a] pb-8 lg:bg-zinc-950 lg:pb-10">
       {/* Hidden Native Gallery & Device Camera Inputs */}
       <input
         ref={galleryInputRef}
@@ -286,9 +286,9 @@ export function UploadView({ currentUser, onPublish, onCancel }: UploadViewProps
         className="hidden"
       />
 
-      <div className="mx-auto max-w-5xl px-4 pt-5 pt-safe sm:px-6 lg:px-8 lg:pt-8">
+      <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 lg:px-8 lg:pt-8">
         {/* Page Header */}
-        <header className="mb-6 flex items-center justify-between border-b border-zinc-800/80 pb-4">
+        <header className="mb-5 flex items-center justify-between border-b border-[#3e4042]/80 pb-4 lg:border-zinc-800/80">
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-white sm:text-2xl">
               Create Post

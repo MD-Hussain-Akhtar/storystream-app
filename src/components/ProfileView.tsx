@@ -184,152 +184,165 @@ export function ProfileView({
   const isMutual = isFollowed && followsYou;
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-y-auto bg-zinc-950 pb-24 lg:pb-10">
-      <div className="mx-auto max-w-4xl px-4 pt-5 pt-safe sm:px-6 lg:px-8 lg:pt-8">
-        {/* Top Header */}
-        <div className="mb-6 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Back"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 hover:bg-zinc-800"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
-            )}
-            <div className="flex items-center gap-1.5">
-              <h1 className="font-display text-lg font-bold tracking-tight text-white">
-                @{creator.handle}
-              </h1>
-              {creator.emailVerified && (
-                <BadgeCheck className="h-4 w-4 fill-[#00f2ea] text-zinc-950" />
-              )}
-            </div>
-          </div>
-
-          {isOwnProfile && (
+    <div className="h-full w-full overflow-y-auto bg-[#18191a] pb-8 text-[#e4e6eb] lg:bg-zinc-950 lg:pb-10">
+      <div className="mx-auto max-w-4xl lg:px-8 lg:pt-6">
+        {/* Facebook-Style Cover Banner + Top Controls */}
+        <div className="relative h-36 w-full overflow-hidden bg-gradient-to-br from-[#242526] via-[#1c2838] to-[#2e89ff]/30 sm:h-44 lg:rounded-t-3xl">
+          <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
             <div className="flex items-center gap-2">
-              {isAdmin && onOpenAdmin && (
+              {onBack && (
                 <button
                   type="button"
-                  onClick={onOpenAdmin}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#00f2ea]/15 px-3.5 py-2 text-xs font-semibold text-[#00f2ea] ring-1 ring-[#00f2ea]/35 transition-colors hover:bg-[#00f2ea]/25"
+                  onClick={onBack}
+                  aria-label="Back"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md hover:bg-black/65"
                 >
-                  <Shield className="h-4 w-4" />
-                  <span>Admin Panel</span>
+                  <ArrowLeft className="h-5 w-5" />
                 </button>
               )}
-              {onGoToUpload && (
-                <button
-                  type="button"
-                  onClick={onGoToUpload}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800"
-                >
-                  <Plus className="h-4 w-4 text-[#00f2ea]" />
-                  <span>Upload</span>
-                </button>
-              )}
-              {onLogout && (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  aria-label="Log out"
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-300 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-white"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span className="hidden sm:inline">Log Out</span>
-                </button>
-              )}
+              <div className="flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1 backdrop-blur-md">
+                <h1 className="font-display text-sm font-bold tracking-tight text-white">
+                  @{creator.handle}
+                </h1>
+                {creator.emailVerified && (
+                  <BadgeCheck className="h-3.5 w-3.5 fill-[#2e89ff] text-white" />
+                )}
+              </div>
             </div>
-          )}
+
+            {isOwnProfile && (
+              <div className="flex items-center gap-1.5">
+                {isAdmin && onOpenAdmin && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-[#00f2ea] backdrop-blur-md hover:bg-black/75"
+                  >
+                    <Shield className="h-3.5 w-3.5" />
+                    <span>Admin</span>
+                  </button>
+                )}
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    aria-label="Log out"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-zinc-100 backdrop-blur-md hover:bg-black/75"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Log Out</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Profile Identity & Stats */}
-        <section className="flex flex-col items-center text-center">
-          <div className="relative rounded-full p-1 ring-2 ring-[#ff2e63]/65">
-            <Avatar src={creator.avatar} alt={creator.displayName} size="xl" />
-            {isOnline && !isOwnProfile && (
-              <span
-                title="Online now"
-                className="absolute bottom-1 right-1 h-4 w-4 rounded-full bg-emerald-400 ring-2 ring-zinc-950"
-              />
-            )}
+        {/* Profile Identity Card (Facebook-Style Overlapping Avatar) */}
+        <section className="border-b border-[#3e4042]/70 bg-[#242526] px-4 pb-5 sm:px-6 lg:rounded-b-3xl lg:border-x">
+          <div className="-mt-12 flex items-end justify-between gap-3">
+            <div className="relative rounded-full bg-[#242526] p-1.5 ring-1 ring-[#3e4042]">
+              <Avatar src={creator.avatar} alt={creator.displayName} size="xl" />
+              {isOnline && !isOwnProfile && (
+                <span
+                  title="Online now"
+                  className="absolute bottom-2 right-2 h-4 w-4 rounded-full bg-[#31a24c] ring-2 ring-[#242526]"
+                />
+              )}
+            </div>
           </div>
 
-          <h2 className="mt-4 font-display text-xl font-bold text-white">
-            {creator.displayName}
-          </h2>
-          <p className="mt-1 text-xs text-zinc-500">
-            {creator.emailVerified ? 'Verified Gmail Account' : 'Creator Account'}
-            {!isOwnProfile && isOnline ? ' · Online now' : ''}
-          </p>
-          <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
-            {creator.bio || 'No bio yet.'}
-          </p>
+          <div className="mt-3">
+            <div className="flex items-center gap-1.5">
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#e4e6eb]">
+                {creator.displayName}
+              </h2>
+              {creator.emailVerified && (
+                <BadgeCheck className="h-5 w-5 shrink-0 fill-[#2e89ff] text-white" />
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-[#b0b3b8]">
+              @{creator.handle} · {creator.emailVerified ? 'Verified Gmail' : 'Creator'}
+              {!isOwnProfile && isOnline ? ' · Active now' : ''}
+            </p>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-[#e4e6eb]/90">
+              {creator.bio || 'No bio yet.'}
+            </p>
+          </div>
 
           {/* Following / Followers / Likes Stats */}
-          <div className="mt-6 grid w-full max-w-sm grid-cols-3 divide-x divide-zinc-800/90">
+          <div className="mt-4 flex items-center gap-5 border-t border-[#3e4042]/60 pt-3.5">
             <button
               type="button"
               disabled={!isOwnProfile}
               onClick={() => isOwnProfile && setConnectionsModal('following')}
-              className="px-3 text-center transition-opacity hover:opacity-85 disabled:cursor-default"
+              className="flex items-baseline gap-1.5 text-left transition-opacity hover:opacity-85 disabled:cursor-default"
             >
-              <p className="font-display text-lg font-bold tabular-nums text-white">
+              <span className="font-display text-base font-bold tabular-nums text-[#e4e6eb]">
                 {formatCompactNumber(followingCount)}
-              </p>
-              <p className="mt-0.5 text-xs text-zinc-400">Following</p>
+              </span>
+              <span className="text-xs text-[#b0b3b8]">Following</span>
             </button>
 
             <button
               type="button"
               disabled={!isOwnProfile}
               onClick={() => isOwnProfile && setConnectionsModal('followers')}
-              className="px-3 text-center transition-opacity hover:opacity-85 disabled:cursor-default"
+              className="flex items-baseline gap-1.5 text-left transition-opacity hover:opacity-85 disabled:cursor-default"
             >
-              <p className="font-display text-lg font-bold tabular-nums text-white">
+              <span className="font-display text-base font-bold tabular-nums text-[#e4e6eb]">
                 {formatCompactNumber(followersCount)}
-              </p>
-              <p className="mt-0.5 text-xs text-zinc-400">Followers</p>
+              </span>
+              <span className="text-xs text-[#b0b3b8]">Followers</span>
             </button>
 
-            <div className="px-3">
-              <p className="font-display text-lg font-bold tabular-nums text-white">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-display text-base font-bold tabular-nums text-[#e4e6eb]">
                 {formatCompactNumber(liveTotalLikes)}
-              </p>
-              <p className="mt-0.5 text-xs text-zinc-400">Likes</p>
+              </span>
+              <span className="text-xs text-[#b0b3b8]">Likes</span>
             </div>
           </div>
 
-          {/* Primary Action Buttons */}
-          <div className="mt-6 flex items-center gap-3">
+          {/* Facebook-Style Primary Action Row */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {isOwnProfile ? (
-              <button
-                type="button"
-                onClick={openEditModal}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-zinc-900 px-6 py-2.5 text-sm font-semibold text-white ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800"
-              >
-                <Pencil className="h-4 w-4 text-zinc-400" />
-                Edit Profile
-              </button>
+              <>
+                {onGoToUpload && (
+                  <button
+                    type="button"
+                    onClick={onGoToUpload}
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#2e89ff] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#3b93ff]"
+                  >
+                    <Plus className="h-4 w-4 stroke-[2.5]" />
+                    <span>Upload Video</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3a3b3c] px-4 py-2 text-sm font-semibold text-[#e4e6eb] transition-colors hover:bg-[#4e4f50]"
+                >
+                  <Pencil className="h-4 w-4" />
+                  <span>Edit Profile</span>
+                </button>
+              </>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={() => onToggleFollow(creator.id)}
                   aria-label={isFollowed ? `Unfollow @${creator.handle}` : `Follow @${creator.handle}`}
-                  className={`inline-flex min-h-[44px] min-w-[136px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-colors ${
+                  className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
                     isFollowed
-                      ? 'bg-zinc-900 text-zinc-100 ring-1 ring-zinc-700 hover:bg-zinc-800'
-                      : 'bg-[#ff2e63] text-white hover:bg-[#ff4274]'
+                      ? 'bg-[#3a3b3c] text-[#e4e6eb] hover:bg-[#4e4f50]'
+                      : 'bg-[#2e89ff] text-white hover:bg-[#3b93ff]'
                   }`}
                 >
                   {isFollowed ? (
                     <>
-                      <UserCheck className="h-4 w-4 text-[#00f2ea]" />
-                      <span>{isMutual ? 'Following · Mutual' : 'Following'}</span>
+                      <UserCheck className="h-4 w-4 text-[#2e89ff]" />
+                      <span>{isMutual ? 'Following' : 'Following'}</span>
                     </>
                   ) : (
                     <>
@@ -343,21 +356,21 @@ export function ProfileView({
                   <button
                     type="button"
                     onClick={() => onStartChat(creator.id)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800"
+                    className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3a3b3c] px-4 py-2 text-sm font-semibold text-[#e4e6eb] transition-colors hover:bg-[#4e4f50]"
                   >
-                    <MessageCircle className="h-4 w-4 text-[#00f2ea]" />
+                    <MessageCircle className="h-4 w-4 text-[#2e89ff]" />
                     <span>Message</span>
                   </button>
                 )}
 
                 {onStartCall && (
-                  <>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onStartCall(creator.id, 'audio')}
                       aria-label={`Audio call @${creator.handle}`}
                       title="Audio call"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#00f2ea]"
+                      className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[#3a3b3c] text-[#e4e6eb] transition-colors hover:bg-[#4e4f50] hover:text-[#2e89ff]"
                     >
                       <Phone className="h-4 w-4" />
                     </button>
@@ -366,137 +379,139 @@ export function ProfileView({
                       onClick={() => onStartCall(creator.id, 'video')}
                       aria-label={`Video call @${creator.handle}`}
                       title="Video call"
-                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-zinc-200 ring-1 ring-zinc-800 transition-colors hover:bg-zinc-800 hover:text-[#ff2e63]"
+                      className="flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-[#3a3b3c] text-[#e4e6eb] transition-colors hover:bg-[#4e4f50] hover:text-[#ff2e63]"
                     >
                       <Video className="h-4 w-4" />
                     </button>
-                  </>
+                  </div>
                 )}
               </>
             )}
           </div>
         </section>
 
-        {/* Videos / Liked Tabs */}
-        <div className="mt-8 flex border-b border-zinc-800/90">
-          <button
-            type="button"
-            onClick={() => setActiveTab('videos')}
-            className={`relative flex min-h-[48px] flex-1 items-center justify-center gap-2 text-sm font-semibold transition-colors ${
-              activeTab === 'videos' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
-            }`}
-          >
-            <Grid3X3 className="h-4 w-4" />
-            <span>Videos</span>
-            <span className="text-xs tabular-nums text-zinc-500">({creatorVideos.length})</span>
-            {activeTab === 'videos' && (
-              <span className="absolute inset-x-10 bottom-0 h-0.5 rounded-full bg-[#ff2e63]" />
-            )}
-          </button>
-
-          {isOwnProfile && (
+        <div className="px-3 sm:px-6 lg:px-0">
+          {/* Videos / Liked Tabs */}
+          <div className="mt-3 flex rounded-xl border-b border-[#3e4042]/80 bg-[#242526] lg:rounded-t-2xl">
             <button
               type="button"
-              onClick={() => setActiveTab('liked')}
+              onClick={() => setActiveTab('videos')}
               className={`relative flex min-h-[48px] flex-1 items-center justify-center gap-2 text-sm font-semibold transition-colors ${
-                activeTab === 'liked' ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'
+                activeTab === 'videos' ? 'text-[#2e89ff]' : 'text-[#b0b3b8] hover:text-[#e4e6eb]'
               }`}
             >
-              <Heart className="h-4 w-4" />
-              <span>Liked</span>
-              <span className="text-xs tabular-nums text-zinc-500">({likedVideos.length})</span>
-              {activeTab === 'liked' && (
-                <span className="absolute inset-x-10 bottom-0 h-0.5 rounded-full bg-[#00f2ea]" />
+              <Grid3X3 className="h-4 w-4" />
+              <span>Videos</span>
+              <span className="text-xs tabular-nums opacity-75">({creatorVideos.length})</span>
+              {activeTab === 'videos' && (
+                <span className="absolute inset-x-8 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
               )}
             </button>
-          )}
-        </div>
 
-        {/* 3-Column Video Grid */}
-        <section className="mt-3">
-          {displayedVideos.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-3xl border border-zinc-800/70 bg-zinc-900/35 px-6 py-16 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-900 text-zinc-500">
-                <Film className="h-6 w-6" />
-              </div>
-              <p className="font-display text-base font-semibold text-white">
-                {activeTab === 'liked' ? 'No liked videos yet' : 'No videos uploaded yet'}
-              </p>
-              <p className="mt-1 text-sm text-zinc-400">
-                {activeTab === 'liked'
-                  ? 'Double-tap videos in the feed to save them here.'
-                  : 'Click + to upload your first video.'}
-              </p>
-              {isOwnProfile && activeTab === 'videos' && onGoToUpload && (
-                <button
-                  type="button"
-                  onClick={onGoToUpload}
-                  className="mt-5 min-h-[44px] rounded-xl bg-[#ff2e63] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#ff4274]"
-                >
-                  Upload Now
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-3 gap-1 sm:gap-2.5">
-              {displayedVideos.map((video) => (
-                <div
-                  key={video.id}
-                  className="group relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-zinc-900 sm:rounded-xl"
-                >
+            {isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('liked')}
+                className={`relative flex min-h-[48px] flex-1 items-center justify-center gap-2 text-sm font-semibold transition-colors ${
+                  activeTab === 'liked' ? 'text-[#2e89ff]' : 'text-[#b0b3b8] hover:text-[#e4e6eb]'
+                }`}
+              >
+                <Heart className="h-4 w-4" />
+                <span>Liked</span>
+                <span className="text-xs tabular-nums opacity-75">({likedVideos.length})</span>
+                {activeTab === 'liked' && (
+                  <span className="absolute inset-x-8 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* 3-Column Video Grid */}
+          <section className="mt-3">
+            {displayedVideos.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-[#3e4042]/70 bg-[#242526] px-6 py-14 text-center">
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#3a3b3c] text-[#b0b3b8]">
+                  <Film className="h-6 w-6" />
+                </div>
+                <p className="font-display text-base font-semibold text-[#e4e6eb]">
+                  {activeTab === 'liked' ? 'No liked videos yet' : 'No videos uploaded yet'}
+                </p>
+                <p className="mt-1 text-sm text-[#b0b3b8]">
+                  {activeTab === 'liked'
+                    ? 'Like videos in the feed to save them here.'
+                    : 'Click + to upload your first video.'}
+                </p>
+                {isOwnProfile && activeTab === 'videos' && onGoToUpload && (
                   <button
                     type="button"
-                    onClick={() =>
-                      onSelectVideo(
-                        video.id,
-                        displayedVideos,
-                        activeTab === 'liked' ? 'Liked Videos' : `@${creator.handle}`,
-                      )
-                    }
-                    className="relative h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00f2ea]"
+                    onClick={onGoToUpload}
+                    className="mt-5 min-h-[44px] rounded-xl bg-[#2e89ff] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1a77f2]"
                   >
-                    {video.posterUrl ? (
-                      <img
-                        src={video.posterUrl}
-                        alt={video.caption}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div
-                        style={{ background: video.fallbackGradient }}
-                        className="flex h-full w-full items-center justify-center p-2"
-                      >
-                        <Play className="h-6 w-6 text-white/60" />
-                      </div>
-                    )}
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow">
-                      <Play className="h-3 w-3 fill-white" />
-                      <span>{formatCompactNumber(video.viewsCount)}</span>
-                    </div>
+                    Upload Now
                   </button>
-
-                  {isOwnProfile && activeTab === 'videos' && onDeleteVideo && (
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-1 sm:gap-2.5">
+                {displayedVideos.map((video) => (
+                  <div
+                    key={video.id}
+                    className="group relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-[#242526] sm:rounded-xl"
+                  >
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteVideo(video.id);
-                      }}
-                      aria-label="Delete video"
-                      className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-zinc-200 opacity-0 backdrop-blur-sm transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                      onClick={() =>
+                        onSelectVideo(
+                          video.id,
+                          displayedVideos,
+                          activeTab === 'liked' ? 'Liked Videos' : `@${creator.handle}`,
+                        )
+                      }
+                      className="relative h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2e89ff]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      {video.posterUrl ? (
+                        <img
+                          src={video.posterUrl}
+                          alt={video.caption}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div
+                          style={{ background: video.fallbackGradient }}
+                          className="flex h-full w-full items-center justify-center p-2"
+                        >
+                          <Play className="h-6 w-6 text-white/60" />
+                        </div>
+                      )}
+
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+
+                      <div className="absolute bottom-2 left-2 flex items-center gap-1 text-[11px] font-semibold tabular-nums text-white drop-shadow">
+                        <Play className="h-3 w-3 fill-white" />
+                        <span>{formatCompactNumber(video.viewsCount)}</span>
+                      </div>
                     </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+
+                    {isOwnProfile && activeTab === 'videos' && onDeleteVideo && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteVideo(video.id);
+                        }}
+                        aria-label="Delete video"
+                        className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-zinc-200 opacity-0 backdrop-blur-sm transition-opacity hover:bg-rose-600 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       {/* Followers / Following Connections Modal */}

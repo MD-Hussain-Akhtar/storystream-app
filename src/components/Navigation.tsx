@@ -1,4 +1,16 @@
-import { Compass, Home, Inbox, LogOut, Plus, Shield, User } from 'lucide-react';
+import {
+  Compass,
+  Home,
+  Inbox,
+  LogOut,
+  MessageCircle,
+  Plus,
+  PlusSquare,
+  Search,
+  Shield,
+  User,
+  Users,
+} from 'lucide-react';
 import { Creator, TabKey } from '../types';
 import { Avatar } from './Avatar';
 
@@ -83,7 +95,7 @@ export function Navigation({
                           isAdminItem
                             ? 'text-[#00f2ea]'
                             : isActive
-                              ? 'text-[#ff2e63]'
+                              ? 'text-[#2e89ff]'
                               : 'text-current'
                         }`}
                       />
@@ -155,89 +167,177 @@ export function Navigation({
           </div>
         </div>
       </aside>
+    </>
+  );
+}
 
-      {/* Mobile Fixed Bottom Tab Bar */}
-      <nav
-        aria-label="Bottom navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-zinc-950/92 backdrop-blur-md pb-safe lg:hidden"
-      >
-        <div className={`grid h-16 items-center px-1 ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
+/* Facebook-Style Mobile Top App Bar & Icon Tab Strip (shown strictly on mobile < lg) */
+export function MobileTopHeader({
+  activeTab,
+  unreadInboxCount,
+  currentUser,
+  isAdmin,
+  onSelectTab,
+}: {
+  activeTab: TabKey;
+  unreadInboxCount: number;
+  currentUser: Creator;
+  isAdmin: boolean;
+  onSelectTab: (tab: TabKey) => void;
+}) {
+  return (
+    <header className="shrink-0 border-b border-[#3e4042]/80 bg-[#242526] lg:hidden">
+      {/* Row 1: Facebook-Style Brand Wordmark + Circular Quick Action Buttons */}
+      <div className="flex h-12 items-center justify-between px-3.5">
+        <button
+          type="button"
+          onClick={() => onSelectTab('home')}
+          className="font-display text-[23px] font-extrabold tracking-tight text-[#2e89ff] focus-visible:outline-none"
+        >
+          Velo
+        </button>
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onSelectTab('home')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-              activeTab === 'home' ? 'text-white' : 'text-zinc-500'
-            }`}
+            onClick={() => onSelectTab('upload')}
+            aria-label="Upload video"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#3a3b3c] text-[#e4e6eb] transition-colors active:bg-[#4e4f50]"
           >
-            <Home className={`h-5 w-5 ${activeTab === 'home' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[10px] font-semibold tracking-tight">Home</span>
+            <Plus className="h-5 w-5 stroke-[2.5]" />
           </button>
 
           <button
             type="button"
             onClick={() => onSelectTab('discover')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-              activeTab === 'discover' ? 'text-white' : 'text-zinc-500'
-            }`}
+            aria-label="Search people and videos"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#3a3b3c] text-[#e4e6eb] transition-colors active:bg-[#4e4f50]"
           >
-            <Compass className={`h-5 w-5 ${activeTab === 'discover' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[10px] font-semibold tracking-tight">Discover</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSelectTab('upload')}
-            aria-label="Upload video"
-            className="flex min-h-[48px] items-center justify-center transition-transform active:scale-90"
-          >
-            <span className="flex h-8 w-10 items-center justify-center rounded-lg bg-white text-zinc-950 shadow-[-3px_0_0_#00f2ea,3px_0_0_#ff2e63]">
-              <Plus className="h-5 w-5 stroke-[3]" />
-            </span>
+            <Search className="h-4.5 w-4.5" />
           </button>
 
           <button
             type="button"
             onClick={() => onSelectTab('inbox')}
-            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-              activeTab === 'inbox' ? 'text-white' : 'text-zinc-500'
+            aria-label="Messages and calls"
+            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-[#3a3b3c] text-[#e4e6eb] transition-colors active:bg-[#4e4f50]"
+          >
+            <MessageCircle className="h-4.5 w-4.5" />
+            {unreadInboxCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff2e63] px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-[#242526]">
+                {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Row 2: Facebook-Style Top Icon Navigation Strip with Active Bottom Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className={`grid h-11 items-stretch border-t border-[#3e4042]/45 ${
+          isAdmin ? 'grid-cols-6' : 'grid-cols-5'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => onSelectTab('home')}
+          aria-label="Home feed"
+          className={`relative flex items-center justify-center transition-colors ${
+            activeTab === 'home' ? 'text-[#2e89ff]' : 'text-[#b0b3b8]'
+          }`}
+        >
+          <Home className={`h-5.5 w-5.5 ${activeTab === 'home' ? 'stroke-[2.5]' : ''}`} />
+          {activeTab === 'home' && (
+            <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('discover')}
+          aria-label="People and Discover"
+          className={`relative flex items-center justify-center transition-colors ${
+            activeTab === 'discover' ? 'text-[#2e89ff]' : 'text-[#b0b3b8]'
+          }`}
+        >
+          <Users className={`h-5.5 w-5.5 ${activeTab === 'discover' ? 'stroke-[2.5]' : ''}`} />
+          {activeTab === 'discover' && (
+            <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('upload')}
+          aria-label="Create and Upload"
+          className={`relative flex items-center justify-center transition-colors ${
+            activeTab === 'upload' ? 'text-[#2e89ff]' : 'text-[#b0b3b8]'
+          }`}
+        >
+          <PlusSquare className={`h-5.5 w-5.5 ${activeTab === 'upload' ? 'stroke-[2.5]' : ''}`} />
+          {activeTab === 'upload' && (
+            <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('inbox')}
+          aria-label="Messages and Notifications"
+          className={`relative flex items-center justify-center transition-colors ${
+            activeTab === 'inbox' ? 'text-[#2e89ff]' : 'text-[#b0b3b8]'
+          }`}
+        >
+          <span className="relative">
+            <Inbox className={`h-5.5 w-5.5 ${activeTab === 'inbox' ? 'stroke-[2.5]' : ''}`} />
+            {unreadInboxCount > 0 && (
+              <span className="absolute -right-2 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff2e63] px-1 text-[9px] font-bold tabular-nums text-white">
+                {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
+              </span>
+            )}
+          </span>
+          {activeTab === 'inbox' && (
+            <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('profile')}
+          aria-label="Your profile"
+          className={`relative flex items-center justify-center transition-colors ${
+            activeTab === 'profile' ? 'text-[#2e89ff]' : 'text-[#b0b3b8]'
+          }`}
+        >
+          <span
+            className={`rounded-full p-0.5 ${
+              activeTab === 'profile' ? 'ring-2 ring-[#2e89ff]' : ''
             }`}
           >
-            <span className="relative">
-              <Inbox className={`h-5 w-5 ${activeTab === 'inbox' ? 'stroke-[2.5]' : ''}`} />
-              {unreadInboxCount > 0 && (
-                <span className="absolute -right-2 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff2e63] px-1 text-[9px] font-bold tabular-nums text-white">
-                  {unreadInboxCount > 9 ? '9+' : unreadInboxCount}
-                </span>
-              )}
-            </span>
-            <span className="text-[10px] font-semibold tracking-tight">Inbox</span>
-          </button>
+            <Avatar src={currentUser.avatar} alt={currentUser.displayName} size="xs" />
+          </span>
+          {activeTab === 'profile' && (
+            <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#2e89ff]" />
+          )}
+        </button>
 
+        {isAdmin && (
           <button
             type="button"
-            onClick={() => onSelectTab('profile')}
-            className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-              activeTab === 'profile' ? 'text-white' : 'text-zinc-500'
+            onClick={() => onSelectTab('admin')}
+            aria-label="Admin panel"
+            className={`relative flex items-center justify-center transition-colors ${
+              activeTab === 'admin' ? 'text-[#00f2ea]' : 'text-[#b0b3b8]'
             }`}
           >
-            <User className={`h-5 w-5 ${activeTab === 'profile' ? 'stroke-[2.5]' : ''}`} />
-            <span className="text-[10px] font-semibold tracking-tight">Profile</span>
+            <Shield className={`h-5.5 w-5.5 ${activeTab === 'admin' ? 'stroke-[2.5]' : ''}`} />
+            {activeTab === 'admin' && (
+              <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-[#00f2ea]" />
+            )}
           </button>
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onSelectTab('admin')}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
-                activeTab === 'admin' ? 'text-[#00f2ea]' : 'text-zinc-500'
-              }`}
-            >
-              <Shield className={`h-5 w-5 ${activeTab === 'admin' ? 'stroke-[2.5]' : ''}`} />
-              <span className="text-[10px] font-semibold tracking-tight">Admin</span>
-            </button>
-          )}
-        </div>
+        )}
       </nav>
-    </>
+    </header>
   );
 }
